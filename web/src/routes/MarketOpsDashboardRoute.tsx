@@ -5,6 +5,7 @@ import { ThemedEChart as ReactECharts } from "../components/ThemedEChart";
 import { useTenant } from "../auth/session";
 import { useMarketOpsAssets, useMarketOpsIntradayConditions, useMarketOpsSignalOverview, useSyncraticInsights } from "../api/queries";
 import { AssetDetailDrawer } from "./MarketOpsAssetsRoute";
+import { EROCInsightDrawer } from "./MarketOpsEROCRoute";
 import { api } from "../api/client";
 import { LoadingState, EmptyState, ErrorState } from "../components/States";
 import { TechnicalScoreDistributionChart } from "../components/SignalOverviewAggregateCharts";
@@ -875,7 +876,7 @@ function ExhaustiveReversalQueue({
     .slice(0, 8);
   return (
     <section className="rounded border border-gray-200 bg-white p-3">
-      {selected ? <DashboardEROCDrawer row={selected} onClose={() => setSelected(null)} /> : null}
+      {selected ? <EROCInsightDrawer row={selected} onClose={() => setSelected(null)} /> : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="text-xs font-semibold text-gray-800">
