@@ -73,6 +73,7 @@ const RESEARCH_ONLY = ['', 'true', 'false'];
 const LIMITS = [25, 50, 100, 200];
 const inputCls = 'rounded border border-gray-300 px-2 py-1 text-sm';
 const DEFAULT_LIFECYCLE: MarketOpsOpportunityLifecycle = 'active';
+type QueueMode = 'active' | 'audit';
 
 export function MarketOpsOpportunitiesRoute() {
   const TENANT_ID = useTenant();
@@ -90,6 +91,7 @@ export function MarketOpsOpportunitiesRoute() {
   const [sessionEnd, setSessionEnd] = useState('');
   const [researchOnly, setResearchOnly] = useState('');
   const [limit, setLimit] = useState(50);
+  const [queueMode, setQueueMode] = useState<QueueMode>('active');
 
   const filter: MarketOpsOpportunityFilter = {
     tenant_id: TENANT_ID,
@@ -108,6 +110,12 @@ export function MarketOpsOpportunitiesRoute() {
     .map(summarizeMarketOpsOpportunity)
     .slice()
     .sort((a, b) => b.opportunityScore - a.opportunityScore || b.lastEvaluatedDate.localeCompare(a.lastEvaluatedDate));
+  const laneGroups = queueMode === 'active'
+    ? [
+      { key: 'needs_attention', label: 'Needs attention', items: opportunities.filter((o) => ['emerging', 'active', 'strengthening'].includes(o.lifecycleStatus)) },
+      { key: 'needs_evidence', label: 'Needs evidence', items: opportunities.filter((o) => ['weakening', 'invalidated'].includes(o.lifecycleStatus)) },
+    ]
+    : [{ key: 'audit', label: 'Audit history', items: opportunities }];
   const listEmpty = !listQ.isLoading && !listQ.isError && opportunities.length === 0;
   const latestOpportunityDate = opportunities.reduce((latest, opportunity) => opportunity.lastEvaluatedDate > latest ? opportunity.lastEvaluatedDate : latest, "");
   const outcomesQ = useMarketOpsOutcomes({ tenant_id: TENANT_ID, source_type: "opportunity", limit: 500 });
@@ -141,6 +149,10 @@ export function MarketOpsOpportunitiesRoute() {
     setResearchOnly('');
     setLimit(50);
   }
+  function changeQueueMode(mode: QueueMode) {
+    setQueueMode(mode);
+    setLifecycle(mode === 'active' ? DEFAULT_LIFECYCLE : '');
+  }
 
   return (
     <div className="space-y-3">
@@ -169,6 +181,7 @@ export function MarketOpsOpportunitiesRoute() {
 
       {/* Filter toolbar — no per-filter cards; controls wrap cleanly. */}
       <div className="flex flex-wrap items-center gap-2">
+        <div className="inline-flex overflow-hidden rounded border border-gray-300 text-sm" role="tablist" aria-label="Review Queue mode"><button type="button" role="tab" aria-selected={queueMode === 'active'} onClick={() => changeQueueMode('active')} className={`px-2 py-1 ${queueMode === 'active' ? 'bg-brand-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}>Active triage</button><button type="button" role="tab" aria-selected={queueMode === 'audit'} onClick={() => changeQueueMode('audit')} className={`px-2 py-1 ${queueMode === 'audit' ? 'bg-brand-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}>Audit history</button></div>
         <input value={symbol} onChange={(e) => setSymbol(e.target.value)} className={inputCls} aria-label="Filter by symbol" placeholder="symbol" />
         <select value={lifecycle} onChange={(e) => setLifecycle(e.target.value)} className={inputCls} aria-label="Filter by lifecycle status">
           {LIFECYCLE_STATUSES.map((s) => (<option key={s} value={s}>{s || 'any lifecycle'}</option>))}
@@ -212,9 +225,7 @@ export function MarketOpsOpportunitiesRoute() {
                 </button>
               </div>
             ) : opportunities.length ? (
-              opportunities.map((o) => (
-                <OpportunityQueueRow key={o.opportunityId} opportunity={o} latestDate={latestOpportunityDate} selected={selectedId === o.opportunityId} onSelect={() => selectOpportunity(o.opportunityId)} />
-              ))
+              laneGroups.map((group) => group.items.length ? <section key={group.key} aria-label={group.label}><div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">{group.label} · {group.items.length}</div><div className="space-y-2">{group.items.map((o) => <OpportunityQueueRow key={o.opportunityId} opportunity={o} latestDate={latestOpportunityDate} selected={selectedId === o.opportunityId} onSelect={() => selectOpportunity(o.opportunityId)} />)}</div></section> : null)
             ) : (
               <EmptyQueueDiagnostics
                 loading={dxQ.isLoading}
@@ -657,7 +668,7 @@ function DispositionSection({ opportunityId, tenantId }: { opportunityId: string
             disabled={mutation.isPending}
           >
             {(['watch', 'advance', 'needs_more_evidence', 'dismiss', 'resolved'] as const).map((d) => (
-              <option key={d} value={d}>{d}</option>
+              <option key={d} value={d}>{d === 'watch' ? 'Watch' : d === 'advance' ? 'Investigate' : d === 'needs_more_evidence' ? 'Needs evidence' : d === 'dismiss' ? 'Dismiss' : 'Resolve'}</option>
             ))}
           </select>
           <input

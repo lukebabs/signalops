@@ -10424,4 +10424,5 @@ Published `ghcr.io/syncratic-inc/signalops-marketops-k8s-job-runner:20261015-wat
 - Frontend build, private GHCR publication, and Kubernetes production rollout were verified. The DOSM semantics follow the strict `<5` poor, `=5` neutral, `>5` good boundary. Latest image tag: `ec213dcf06ba`; commit: `ec213dc`.
 - Confirmed the opportunity dependency contract: algorithms produce opportunity records; opportunity records feed outcome materialization, Syncratic narratives, and matured Signal Assurance evaluation. Dispositions remain workflow metadata and never become algorithm inputs.
 - Renamed the tactical Opportunities workbench to **Review Queue** and the strategic Next Best Opportunities workbench to **Strategic Opportunities** in user-facing navigation and headings. Routes and APIs remain backward-compatible.
+- Reworked the Review Queue default presentation around active triage: Active Triage and Audit History modes, Needs Attention and Needs Evidence lanes, compact queue summaries, and analyst-facing Watch/Investigate/Needs evidence/Dismiss/Resolve labels mapped to the existing append-only dispositions.
 
