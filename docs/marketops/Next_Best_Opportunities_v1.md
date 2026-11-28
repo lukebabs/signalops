@@ -30,3 +30,11 @@ The route is `/marketops/next-best-opportunities`, available from MarketOps navi
 ## Interpretation
 
 Low DOSM alone does not imply strategic upside. Strategic upside requires a positive modeled fair-value gap or bullish breadth, a technical reversal/recovery regime, and corroborating evidence. Conversely, downside risk requires a negative fair-value gap plus bearish corroboration. Unresolved or incomplete evidence is displayed as such rather than inferred.
+
+## Dependency direction
+
+The opportunity record is a downstream research artifact. The authoritative flow is:
+
+`algorithms → opportunity record → outcomes / narratives / Signal Assurance`
+
+The opportunity builder consumes persisted algorithm evidence and creates an immutable, reviewable opportunity observation. Outcome materialization and SignalOps/Syncratic narratives may reference that observation, and Signal Assurance may evaluate its matured outcome. Review dispositions are analyst workflow metadata only; they do not feed back into VC, DOSM, EROC, Risk/Reward, or opportunity scoring.
