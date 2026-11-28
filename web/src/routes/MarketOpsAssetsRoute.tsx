@@ -42,12 +42,12 @@ import { MarketOpsWatchlistSelector, useMarketOpsWatchlistContext } from "../com
 
 const CHAIN_LIMITS = [10, 20];
 
-type AssetSortKey = 'default' | 'rank' | 'asset' | 'market' | 'intraday' | 'riskReward' | 'updated';
+type AssetSortKey = 'default' | 'rank' | 'asset' | 'market' | 'intraday' | 'riskReward' | 'hypotheses' | 'updated';
 type AssetColumnKey = Exclude<AssetSortKey, 'default'>;
 
 const ASSET_COLUMN_WIDTHS_KEY = 'signalops.marketops.assets.column-widths.v1';
 const ASSET_SELECTION_COLUMN_WIDTH = 44;
-const DEFAULT_ASSET_COLUMN_WIDTHS: Record<AssetColumnKey, number> = { rank: 70, asset: 290, market: 220, intraday: 230, riskReward: 170, updated: 205 };
+const DEFAULT_ASSET_COLUMN_WIDTHS: Record<AssetColumnKey, number> = { rank: 70, asset: 290, market: 220, intraday: 230, riskReward: 170, hypotheses: 170, updated: 205 };
 
 type DisplayAsset = MarketOpsAsset & { subscriberCoverage?: MarketOpsPendingAsset };
 
@@ -83,6 +83,8 @@ function assetRowKey(asset: { universe_group: string; ticker: string }): string 
 function assetSectorLabel(asset: { display_sector?: string; sector?: string }): string {
   return (asset.display_sector || asset.sector || "unclassified").toLocaleLowerCase().replace(/[-_]+/g, " · ").replace(/\s+/g, " ").trim();
 }
+
+type AssetHypothesisSummary = { count: number; labels: string[]; direction: string; asOf: string };
 
 export function MarketOpsAssetsRoute() {
   const TENANT_ID = useTenant();
@@ -141,6 +143,23 @@ export function MarketOpsAssetsRoute() {
   const riskRewardMap = new Map((riskRewardQ.data?.summaries ?? []).map((summary) => [summary.ticker.toUpperCase(), summary]));
   const optionsFlowOverviewQ = useMarketOpsSignalOverview(TENANT_ID, "all_active", "10_trade_days");
   const optionsFlowMap = new Map((optionsFlowOverviewQ.data?.options_flow_extremes.categories ?? []).flatMap((category) => category.members.map((member) => [member.ticker.toUpperCase(), category.key] as const)));
+  const hypothesisMap = useMemo(() => {
+    const points = optionsFlowOverviewQ.data?.hypotheses.points ?? [];
+    const latest = points.slice().sort((a, b) => b.trade_date.localeCompare(a.trade_date))[0];
+    const map = new Map<string, AssetHypothesisSummary>();
+    if (!latest) return map;
+    for (const category of latest.categories) {
+      for (const member of category.members) {
+        const ticker = member.ticker.toUpperCase();
+        const current = map.get(ticker) ?? { count: 0, labels: [], direction: category.key, asOf: latest.trade_date };
+        current.count += 1;
+        if (member.label && !current.labels.includes(member.label)) current.labels.push(member.label);
+        if (current.direction === 'neutral' && category.key !== 'neutral') current.direction = category.key;
+        map.set(ticker, current);
+      }
+    }
+    return map;
+  }, [optionsFlowOverviewQ.data]);
 
   const assetQuickFilterInput = (asset: typeof data[number]) => ({ ticker: asset.ticker, quote: quoteMap.get(asset.ticker.toUpperCase()), intraday: conditionMap.get(asset.ticker.toUpperCase()), riskReward: riskRewardMap.get(asset.ticker.toUpperCase()), optionsFlowExtreme: optionsFlowMap.get(asset.ticker.toUpperCase()) as "call_volume_extreme" | "put_volume_extreme" | undefined });
   const quickFilterCounts = Object.fromEntries(MARKETOPS_ASSET_QUICK_FILTERS.map((filter) => [filter.key, data.filter((asset) => matchesMarketOpsAssetQuickFilter(assetQuickFilterInput(asset), filter.key)).length])) as Record<MarketOpsAssetQuickFilter, number>;
@@ -223,6 +242,7 @@ export function MarketOpsAssetsRoute() {
         case 'market': return quote?.change_percent ?? null;
         case 'intraday': return condition?.conditions.reduce((score, item) => Math.max(score, item.score), Number.NEGATIVE_INFINITY) ?? null;
         case 'riskReward': return riskReward?.score ?? null;
+        case 'hypotheses': return hypothesisMap.get(asset.ticker.toUpperCase())?.count ?? 0;
         case 'updated': return quote?.timestamp ? Date.parse(quote.timestamp) : null;
         default: return null;
       }
@@ -236,7 +256,7 @@ export function MarketOpsAssetsRoute() {
       const comparison = typeof leftValue === 'string' && typeof rightValue === 'string' ? leftValue.localeCompare(rightValue) : Number(leftValue) - Number(rightValue);
       return comparison === 0 ? left.ticker.localeCompare(right.ticker) : comparison * (assetSort.direction === 'asc' ? 1 : -1);
     });
-  }, [assetSort, conditionMap, filteredData, quoteMap, riskRewardMap]);
+  }, [assetSort, conditionMap, filteredData, hypothesisMap, quoteMap, riskRewardMap]);
 
   function toggleAssetSort(key: Exclude<AssetSortKey, 'default'>) {
     setAssetSort((current) => current.key === key ? { key, direction: current.direction === 'asc' ? 'desc' : 'asc' } : { key, direction: key === 'asset' || key === 'rank' ? 'asc' : 'desc' });
@@ -309,6 +329,7 @@ export function MarketOpsAssetsRoute() {
                 quote={quoteMap.get(a.ticker.toUpperCase())}
                 condition={conditionMap.get(a.ticker.toUpperCase())}
                 riskReward={riskRewardMap.get(a.ticker.toUpperCase())}
+                hypothesis={hypothesisMap.get(a.ticker.toUpperCase())}
                 sharedEOD={sharedEODContext(a)}
                 quotesRefreshedAt={quotesQ.data?.refreshed_at ?? null}
                 conditionsLoading={conditionsQ.isLoading}
@@ -339,6 +360,7 @@ export function MarketOpsAssetsRoute() {
                 <SortableAssetHeader label="Current Market Data ⓘ" sortKey="market" activeSort={assetSort} onSort={toggleAssetSort} width={columnWidths.market} onResize={beginColumnResize} title="Latest delayed intraday price while the market is open; latest completed EOD close otherwise. Sorts by displayed percentage move." />
                 <SortableAssetHeader label="Intraday Conditions ⓘ" sortKey="intraday" activeSort={assetSort} onSort={toggleAssetSort} width={columnWidths.intraday} onResize={beginColumnResize} title="Sorts by the strongest current 15-minute condition score for each asset." />
                 <SortableAssetHeader label="Risk/Reward ⓘ" sortKey="riskReward" activeSort={assetSort} onSort={toggleAssetSort} width={columnWidths.riskReward} onResize={beginColumnResize} title="Sorts by the latest persisted post-close technical Risk/Reward score." />
+                <SortableAssetHeader label="Hypotheses" sortKey="hypotheses" activeSort={assetSort} onSort={toggleAssetSort} width={columnWidths.hypotheses} onResize={beginColumnResize} title="Triggered research hypotheses from the latest persisted Market State evaluation." />
                 <SortableAssetHeader label="Updated" sortKey="updated" activeSort={assetSort} onSort={toggleAssetSort} width={columnWidths.updated} onResize={beginColumnResize} title="Sorts by the timestamp of the displayed quote." />
               </tr>
             </thead>
@@ -381,10 +403,11 @@ export function MarketOpsAssetsRoute() {
                   <MarketDataCell quote={quoteMap.get(a.ticker.toUpperCase())} intraday={conditionMap.get(a.ticker.toUpperCase())} sharedEOD={sharedEODContext(a)} pending={!!a.subscriberCoverage} />
                   <IntradayConditionsCell snapshot={conditionMap.get(a.ticker.toUpperCase())} loading={conditionsQ.isLoading} error={conditionsQ.isError} sharedEOD={sharedEODContext(a)} pending={!!a.subscriberCoverage} />
                   <RiskRewardCell summary={riskRewardMap.get(a.ticker.toUpperCase())} loading={riskRewardQ.isLoading} error={riskRewardQ.isError} sharedEOD={sharedEODContext(a)} pending={!!a.subscriberCoverage} />
+                  <HypothesisCell summary={hypothesisMap.get(a.ticker.toUpperCase())} />
                   <MarketDataUpdatedCell quote={quoteMap.get(a.ticker.toUpperCase())} intraday={conditionMap.get(a.ticker.toUpperCase())} refreshedAt={quotesQ.data?.refreshed_at ?? null} sharedEOD={sharedEODContext(a)} pending={!!a.subscriberCoverage} />
                 </tr>
                 </Fragment>
-              )) : <tr><td colSpan={7} className="px-3 py-8 text-center text-xs text-gray-500">No assets match the selected filters. <button type="button" onClick={() => setQuickFilters([])} className="text-brand-700 underline hover:text-brand-800">Clear filters</button></td></tr>}
+              )) : <tr><td colSpan={8} className="px-3 py-8 text-center text-xs text-gray-500">No assets match the selected filters. <button type="button" onClick={() => setQuickFilters([])} className="text-brand-700 underline hover:text-brand-800">Clear filters</button></td></tr>}
             </tbody>
           </table>
             </div>
@@ -434,7 +457,7 @@ function SharedGlobalEODPanel({ context, hasIntradayEvidence, hasRiskRewardEvide
   return <div className="rounded border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-950 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-50"><div className="flex flex-wrap items-start justify-between gap-2"><div><div className="font-semibold">Verified global EOD evidence</div><p className="mt-1 text-xs">Close {context.close == null ? "unavailable" : context.close.toFixed(2)} · session {context.sessionDate} · {context.qualityState}.</p><p className="mt-2 text-xs text-emerald-800 dark:text-emerald-100">{status}</p></div><button type="button" onClick={onClose} className="text-xs text-emerald-800 underline dark:text-emerald-200">Close</button></div></div>;
 }
 
-function AssetMobileCard({ asset, selected, onSelect, tenantId, quote, condition, riskReward, sharedEOD, quotesRefreshedAt, conditionsLoading, conditionsError, riskRewardLoading, riskRewardError, onClose }: { asset: DisplayAsset; selected: boolean; onSelect: () => void; tenantId: string; quote?: MarketOpsAssetQuote; condition?: MarketOpsIntradayConditionSnapshot; riskReward?: MarketOpsRiskRewardSummary; sharedEOD?: SharedEODContext; quotesRefreshedAt: string | null; conditionsLoading: boolean; conditionsError: boolean; riskRewardLoading: boolean; riskRewardError: boolean; onClose: () => void }) {
+function AssetMobileCard({ asset, selected, onSelect, tenantId, quote, condition, riskReward, hypothesis, sharedEOD, quotesRefreshedAt, conditionsLoading, conditionsError, riskRewardLoading, riskRewardError, onClose }: { asset: DisplayAsset; selected: boolean; onSelect: () => void; tenantId: string; quote?: MarketOpsAssetQuote; condition?: MarketOpsIntradayConditionSnapshot; riskReward?: MarketOpsRiskRewardSummary; hypothesis?: AssetHypothesisSummary; sharedEOD?: SharedEODContext; quotesRefreshedAt: string | null; conditionsLoading: boolean; conditionsError: boolean; riskRewardLoading: boolean; riskRewardError: boolean; onClose: () => void }) {
   return <article data-testid={`marketops-asset-mobile-card-${asset.ticker}`} className={selected ? "rounded-lg border border-brand-300 bg-brand-50 p-3 shadow-sm" : "rounded-lg border border-gray-200 bg-white p-3 shadow-sm"}>
     <button type="button" onClick={onSelect} className="w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500" aria-expanded={selected}>
       <div className="flex items-start justify-between gap-3">
@@ -455,6 +478,7 @@ function AssetMobileCard({ asset, selected, onSelect, tenantId, quote, condition
           <div className="rounded border border-gray-100 bg-white p-2"><div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-gray-500">Risk/Reward</div><RiskRewardCell summary={riskReward} loading={riskRewardLoading} error={riskRewardError} sharedEOD={sharedEOD} pending={!!asset.subscriberCoverage} /></div>
         </div>
         <div className="rounded border border-gray-100 bg-white p-2"><div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-gray-500">Updated</div><MarketDataUpdatedCell quote={quote} intraday={condition} refreshedAt={quotesRefreshedAt} sharedEOD={sharedEOD} pending={!!asset.subscriberCoverage} /></div>
+        <div className="rounded border border-gray-100 bg-white p-2"><div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-gray-500">Hypotheses</div><HypothesisCell summary={hypothesis} /></div>
       </div>
     </button>
   </article>;
@@ -487,6 +511,11 @@ function AlgorithmResultLine({ result }: { result: AlgorithmResult }) {
   const putCall = rawValue != null && rawValue > 0 ? featureKey === "call_put_volume_ratio" ? 1 / rawValue : featureKey === "put_call_volume_ratio" ? rawValue : null : null;
   const sentiment = putCall == null ? null : putCall < 1 ? "bullish · calls elevated" : putCall > 1 ? "bearish · puts elevated" : "neutral";
   return <div className="border-t border-violet-100 pt-1 first:border-t-0 first:pt-0"><div className="text-xs font-medium text-violet-900">{result.algorithm_id.replace("signalops.algorithms.", "").replace(/_/g, " ")} · {feature} · {result.severity}</div><div className="text-[11px] text-gray-600">Score {result.score.toFixed(2)} · confidence {(result.confidence * 100).toFixed(0)}% · {formatUtc(result.created_at)}</div>{putCall != null ? <div className={putCall < 1 ? "text-[11px] text-green-700" : putCall > 1 ? "text-[11px] text-red-700" : "text-[11px] text-gray-600"}>Put/call volume {putCall.toFixed(2)} · {sentiment}</div> : null}{quality ? <div className="text-[11px] text-gray-500">Options-ratio quality: {quality}</div> : null}</div>;
+}
+
+function ResearchHypothesesPanel({ symbol, evaluations, loading, error }: { symbol: string; evaluations: import('../types').MarketOpsHypothesisEvaluation[]; loading: boolean; error: boolean }) {
+  const active = evaluations.filter((item) => item.triggered && !item.invalidated);
+  return <div className="rounded border border-violet-200 bg-violet-50 p-3 text-violet-950 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-50"><div className="flex flex-wrap items-center justify-between gap-2"><div><div className="text-[11px] font-semibold uppercase tracking-wide text-violet-800 dark:text-violet-200">Research hypotheses</div><p className="mt-1 text-[11px] text-violet-800 dark:text-violet-100">Persisted Market State hypotheses for analyst review; not recommendations.</p></div><Link to="/marketops/state" search={{ symbol, tab: 'hypotheses' }} className="text-xs font-medium text-violet-800 underline dark:text-violet-200">Open full hypothesis view</Link></div>{loading ? <div className="mt-2 text-xs text-violet-700 dark:text-violet-200">Loading hypothesis evaluations…</div> : error ? <div className="mt-2 text-xs text-red-700">Hypothesis evaluations are unavailable.</div> : active.length ? <div className="mt-2 space-y-2">{active.slice(0, 5).map((item) => <div key={item.evaluation_id} className="rounded border border-violet-200 bg-white/80 p-2 text-xs dark:border-violet-800 dark:bg-slate-950/50"><div className="flex flex-wrap items-center justify-between gap-2"><span className="font-medium text-violet-950 dark:text-violet-50">{item.hypothesis_key}</span><span className="text-[10px] text-violet-700 dark:text-violet-200">Triggered · {item.session_date}</span></div><div className="mt-1 text-[11px] text-violet-800 dark:text-violet-100">Evidence IDs {item.evidence_ids.length} · confidence {item.confidence_score == null ? '—' : `${Math.round(item.confidence_score * 100)}%`}</div></div>)}</div> : <div className="mt-2 text-xs text-violet-700 dark:text-violet-200">No active hypotheses are currently triggered for this asset.</div>}</div>;
 }
 
 function CurrentEODContextPanel({ context }: { context: NonNullable<import("../types").MarketOpsAssetAlgorithmObservationsResponse["current_eod_context"]> }) {
@@ -531,6 +560,12 @@ function RiskRewardCell({ summary, loading, error, sharedEOD, pending }: { summa
   const evolutionTone = scoreChange == null || scoreChange === 0 ? "text-gray-500" : scoreChange > 0 ? "text-green-700" : "text-red-700";
   const title = `Post-close ${summary.trade_date} · ${direction} technical posture · score ${score}/100 · confidence ${confidence} · ATR risk ${summary.risk_level}.${scoreChange == null ? " No prior persisted trading-session score is available." : ` ${evolution} versus ${summary.previous_trade_date ?? "the prior persisted session"}.`} Research-only; not a recommendation.`;
   return <td className="px-3 py-2 text-xs" title={title}><div className={`font-medium ${tone}`}>{direction} · {score}</div><div className={`text-[10px] ${evolutionTone}`}>{evolution}</div></td>;
+}
+
+function HypothesisCell({ summary }: { summary?: AssetHypothesisSummary }) {
+  if (!summary?.count) return <td className="px-3 py-2 text-xs text-gray-500">No active hypotheses</td>;
+  const tone = summary.direction === 'bullish' ? 'text-emerald-700' : summary.direction === 'bearish' ? 'text-rose-700' : 'text-slate-700';
+  return <td className="px-3 py-2 text-xs" title={`${summary.labels.join('; ')} · session ${summary.asOf}`}><div className={`font-medium ${tone}`}>{summary.count} triggered</div><div className="truncate text-[10px] text-gray-500">{summary.labels[0] || 'Research hypothesis'}</div><div className="text-[10px] text-gray-400">{summary.asOf}</div></td>;
 }
 
 function IntradayConditionsCell({ snapshot, loading, error, sharedEOD, pending }: { snapshot?: MarketOpsIntradayConditionSnapshot; loading: boolean; error: boolean; sharedEOD?: SharedEODContext; pending?: boolean }) {
@@ -676,6 +711,7 @@ export function AssetOptionsPanel({
         <button type="button" onClick={() => setAnalysisTab("overview")} className={`-mb-px border-b-2 px-2 py-1 text-xs ${analysisTab === "overview" ? "border-violet-600 font-semibold text-violet-700" : "border-transparent text-gray-500"}`}>Overview</button>
         <button type="button" onClick={() => setAnalysisTab("algorithm_evidence")} className={`-mb-px border-b-2 px-2 py-1 text-xs ${analysisTab === "algorithm_evidence" ? "border-violet-600 font-semibold text-violet-700" : "border-transparent text-gray-500"}`}>Algorithm Evidence</button>
       </div>
+      <ResearchHypothesesPanel symbol={symbol} evaluations={hypothesisQ.data?.hypothesis_evaluations ?? []} loading={hypothesisQ.isLoading} error={hypothesisQ.isError} />
       {analysisTab === "algorithm_evidence" ? <><AlgorithmEvidencePanel results={corroborationQ.data?.other_outputs ?? []} loading={corroborationQ.isLoading} error={corroborationQ.isError} /><QuantitativeCorroborationPanel eod={corroborationQ.data?.eod_zscores ?? []} loading={corroborationQ.isLoading} error={corroborationQ.isError} summary={corroborationSummaryQ.data} /></> : <>
         <div className="rounded border border-blue-100 bg-blue-50 p-2"><div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-blue-700">Latest intraday condition</div><p className="mb-2 text-[11px] text-blue-700">Latest 15-minute price-action monitor result; separate from end-of-day Market State hypotheses.</p>{intradayQ.isLoading ? <div className="text-xs text-gray-500">Loading intraday snapshots…</div> : intradayQ.isError ? <div className="text-xs text-red-700">Intraday snapshots are unavailable.</div> : intradayQ.data?.snapshots.length ? <div className="space-y-2">{intradayQ.data.snapshots.slice(0, 1).map((snapshot) => <div key={snapshot.snapshot_id} className="border-t border-blue-100 pt-1 first:border-t-0 first:pt-0"><div className="text-[10px] text-gray-500">{formatUtc(snapshot.as_of_time)} · {snapshot.market_status}</div>{snapshot.conditions.length ? snapshot.conditions.map((item) => <div key={item.key} className="mt-1 text-xs"><span className={item.tone === "positive" ? "font-medium text-green-700" : item.tone === "negative" ? "font-medium text-red-700" : "font-medium text-gray-700"}>{item.title}</span><div className="text-gray-600">{item.evidence}</div><div className="text-gray-500">{item.interpretation}</div></div>) : <div className="text-xs text-gray-500">No condition exceeded the monitor threshold.</div>}</div>)}</div> : <div className="text-xs text-gray-500">No persisted intraday snapshot yet.</div>}</div>
         <QuantitativeSeriesChart points={seriesQ.data?.points ?? []} window={seriesWindow} onWindowChange={setSeriesWindow} loading={seriesQ.isLoading} error={seriesQ.isError} />
