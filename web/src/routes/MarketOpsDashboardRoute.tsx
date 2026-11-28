@@ -858,6 +858,7 @@ function ExhaustiveReversalQueue({
   rows: any[];
   loading: boolean;
 }) {
+  const [selected, setSelected] = useState<any | null>(null);
   const candidates = rows
     .filter(
       (row) =>
@@ -874,6 +875,7 @@ function ExhaustiveReversalQueue({
     .slice(0, 8);
   return (
     <section className="rounded border border-gray-200 bg-white p-3">
+      {selected ? <DashboardEROCDrawer row={selected} onClose={() => setSelected(null)} /> : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="text-xs font-semibold text-gray-800">
@@ -913,9 +915,10 @@ function ExhaustiveReversalQueue({
                     ? "Bearish reversal"
                     : "Review";
             return (
-              <a
+              <button
                 key={row.ticker}
-                href="/marketops/eroc"
+                type="button"
+                onClick={() => setSelected(row)}
                 className="rounded border border-gray-200 bg-gray-50 p-2 hover:border-brand-300 hover:bg-brand-50"
               >
                 <div className="flex items-center justify-between gap-2">
@@ -951,7 +954,7 @@ function ExhaustiveReversalQueue({
                     ? "complete evidence"
                     : "incomplete evidence"}
                 </div>
-              </a>
+              </button>
             );
           })}
         </div>
@@ -962,4 +965,10 @@ function ExhaustiveReversalQueue({
       )}
     </section>
   );
+}
+
+function DashboardEROCDrawer({ row, onClose }: { row: any; onClose: () => void }) {
+  const trace = row.trace ?? {};
+  const direction = trace.direction === "BULLISH" ? "Bullish reversal" : trace.direction === "BEARISH" ? "Bearish reversal" : "Review";
+  return <div className="fixed inset-0 z-40 flex justify-end bg-slate-950/30" role="presentation" onClick={onClose}><aside role="dialog" aria-modal="true" aria-label={`Exhaustive Reversal ${row.ticker}`} className="flex h-full w-full max-w-2xl flex-col overflow-y-auto border-l border-slate-200 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.25)] dark:border-slate-700 dark:bg-slate-950" onClick={event => event.stopPropagation()}><div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-slate-200 bg-white/95 px-5 py-4 backdrop-blur dark:border-slate-700 dark:bg-slate-950/95"><div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">Exhaustive Reversal</p><h2 className="mt-1 text-lg font-semibold text-slate-950 dark:text-slate-50">{row.ticker}</h2><p className="mt-0.5 text-xs text-slate-500">Reversal evidence and calculation provenance</p></div><button type="button" onClick={onClose} aria-label="Close Exhaustive Reversal" className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">Close</button></div><div className="space-y-3 p-5"><div className="rounded border border-brand-200 bg-brand-50 p-3"><div className="text-sm font-semibold">{direction} · {String(trace.regime ?? "unresolved").replace(/_/g, " ")}</div><p className="mt-1 text-xs text-gray-700 dark:text-gray-300">{trace.reversal_candidate ? "A fading or climactic extension met the reversal-review gate." : "Trend-supported context is retained for analyst review."}</p></div><div className="grid gap-3 sm:grid-cols-2"><div className="rounded border border-gray-200 p-3 text-xs dark:border-gray-700"><div className="font-semibold">Evidence status</div><div className="mt-1">{trace.evidence_complete ? "Complete evidence" : "Incomplete evidence"}</div><div className="mt-1 text-gray-500">Latest completed EOD assessment</div></div><div className="rounded border border-gray-200 p-3 text-xs dark:border-gray-700"><div className="font-semibold">Review priority</div><div className="mt-1">{Number(trace.stance_score ?? row.score ?? 0).toFixed(1)}</div><div className="mt-1 text-gray-500">Prioritizes review; not a prediction</div></div></div><div className="rounded border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">Research-only. Use EROC for the full technical audit and provenance.</div></div></aside></div>;
 }
