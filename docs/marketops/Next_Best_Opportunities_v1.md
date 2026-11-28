@@ -21,7 +21,7 @@ The selector requires at least two independent evidence families from valuation/
 
 The current UI exposes bounded ad-hoc selector controls for DOSM maximum and valuation-stretch minimum. These controls change cohort selection only; they do not change the VC, DOSM, EROC, or Risk/Reward algorithms.
 
-Default selector values are DOSM maximum `10` and valuation-stretch minimum `0%`. The two-family minimum, missing-data safeguards, and mutually exclusive assignment remain fixed.
+Default selector values are a DOSM poor threshold of `5` and valuation-stretch minimum `0%`. DOSM is interpreted strictly: scores below `5` are poor/distressed, `5` is neutral, and scores above `5` are good/resilient. Strategic Upside additionally requires a technical reversal/recovery signal plus corroboration from bullish breadth or positive modeled fair value. The two-family minimum, missing-data safeguards, and mutually exclusive assignment remain fixed.
 
 ## UX
 

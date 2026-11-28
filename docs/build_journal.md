@@ -10420,6 +10420,6 @@ Published `ghcr.io/syncratic-inc/signalops-marketops-k8s-job-runner:20261015-wat
 - Added the research-only `/marketops/next-best-opportunities` workbench over the tenant's active asset universe.
 - Documented mutually exclusive Strategic Upside and Downside Risk outcomes, requiring two independent evidence families and canonical quote/fair-value evidence.
 - Added right-side detail inspection, column sorting, ticker/minimum-score filters, and bounded ad-hoc DOSM/valuation-stretch selector controls. The controls do not modify the underlying VC, DOSM, EROC, or Risk/Reward algorithms.
-- Default selector values are DOSM maximum 10 and valuation-stretch minimum 0%; missing evidence is never treated as zero and assets cannot appear on both sides.
+- DOSM selector semantics are now strict: below 5 is poor/distressed, 5 is neutral, and above 5 is good/resilient. Strategic Upside requires poor DOSM plus a technical reversal/recovery signal and independent corroboration; missing evidence is never treated as zero and assets cannot appear on both sides.
 - Frontend build, private GHCR publication, and Kubernetes production rollout were verified. Latest image tag: `443e4658e55e`; commit: `443e465`.
 
