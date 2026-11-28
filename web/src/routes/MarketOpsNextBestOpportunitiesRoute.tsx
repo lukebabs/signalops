@@ -46,8 +46,11 @@ function buildRows(valuations: ValuationRow[], eroc: ErocRow[], riskReward: Awai
     const financial = valuation?.dosm?.trace?.component_scores ?? {};
     const balanceSheet = asNumber(financial.balance_sheet_score) ?? asNumber(financial.financial_resilience_score);
     const families = [valuation ? 'valuation and annual financials' : undefined, erocRow && technical ? 'EROC technical regime' : undefined, risk ? 'Risk/Reward breadth' : undefined].filter(Boolean) as string[];
-    const distressEligible = dosm != null && dosm <= DISTRESS_DOSM_MAX && families.length >= MIN_EVIDENCE_FAMILIES;
-    const stretchEligible = premium != null && premium >= STRETCH_PREMIUM_MIN && bearish && families.length >= MIN_EVIDENCE_FAMILIES;
+    // The two strategic outcomes are mutually exclusive. Distress is only an
+    // upside candidate when modeled fair value is above price; stretch is only
+    // a downside candidate when modeled fair value is below price.
+    const distressEligible = dosm != null && dosm <= DISTRESS_DOSM_MAX && fairValueGap != null && fairValueGap > 0 && families.length >= MIN_EVIDENCE_FAMILIES;
+    const stretchEligible = premium != null && premium >= STRETCH_PREMIUM_MIN && fairValueGap != null && fairValueGap < 0 && bearish && families.length >= MIN_EVIDENCE_FAMILIES;
     if (lane === 'strategic_distress' && !distressEligible) return null;
     if (lane === 'valuation_stretch' && !stretchEligible) return null;
     const score = lane === 'strategic_distress'
@@ -57,7 +60,7 @@ function buildRows(valuations: ValuationRow[], eroc: ErocRow[], riskReward: Awai
     const strategicRiskReward = fairValueGap == null
       ? { label: 'Unresolved', tone: 'text-gray-600 dark:text-gray-400', detail: 'Fair value and canonical price are not both available.' }
       : fairValueGap >= 0.25
-        ? { label: 'Recovery upside', tone: 'text-emerald-700 dark:text-emerald-300', detail: `Modeled fair value is ${pct(fairValueGap)} above the canonical price.` }
+      ? { label: 'Strategic upside', tone: 'text-emerald-700 dark:text-emerald-300', detail: `Modeled fair value is ${pct(fairValueGap)} above the canonical price.` }
         : fairValueGap <= -0.2
           ? { label: 'Downside risk', tone: 'text-red-700 dark:text-red-300', detail: `Modeled fair value is ${pct(Math.abs(fairValueGap))} below the canonical price.` }
           : { label: 'Balanced / unconfirmed', tone: 'text-amber-700 dark:text-amber-300', detail: `Modeled fair value gap is ${pct(fairValueGap)}; strategic asymmetry is not established.` };
