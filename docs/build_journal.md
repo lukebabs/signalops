@@ -10415,3 +10415,11 @@ Published `ghcr.io/syncratic-inc/signalops-marketops-k8s-job-runner:20261015-wat
 - Published definitions image `20261015-watermark-order-v1` (digest `sha256:2d831e1ac957975c3cb8b9f1a485fe61381eb65b4fb29a1b92971ba2c1d1484f`) and worker image `20261015-watermark-order-v1` (digest `sha256:9300d3d964a3c877dd02b79f5c889456127e39d82eb9bb143548e57f972242e1`).
 - Replayed the dependency watermark, Risk/Reward, SAF evaluation, global dashboard projection, and operations monitor through Dagster. Final evidence: `ready|225|225|225`; global projection verified `risk_reward=225 usable=225`; operations monitor reported `failed_jobs=0 stale_running=0 dry_run_mutating=0 stale_intraday=0`.
 - The prior daily post-close failure was reconciled as `succeeded` with preserved failure provenance (`projection_reconciled`); no provider polling or CronJob unsuspension was performed.
+### 2026-11-28 — Next Best Opportunities tenant-universe selector
+
+- Added the research-only `/marketops/next-best-opportunities` workbench over the tenant's active asset universe.
+- Documented mutually exclusive Strategic Upside and Downside Risk outcomes, requiring two independent evidence families and canonical quote/fair-value evidence.
+- Added right-side detail inspection, column sorting, ticker/minimum-score filters, and bounded ad-hoc DOSM/valuation-stretch selector controls. The controls do not modify the underlying VC, DOSM, EROC, or Risk/Reward algorithms.
+- Default selector values are DOSM maximum 10 and valuation-stretch minimum 0%; missing evidence is never treated as zero and assets cannot appear on both sides.
+- Frontend build, private GHCR publication, and Kubernetes production rollout were verified. Latest image tag: `443e4658e55e`; commit: `443e465`.
+

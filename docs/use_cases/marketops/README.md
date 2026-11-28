@@ -8,6 +8,8 @@ Current use cases:
 
 The implemented algorithm catalog, including VC/DOSM, daily tactical posture, Exhaustive Reversal, Risk/Reward, and convergent review semantics, is maintained at `daily_market_surveillance/algorithms/marketops_algorithm_catalog_v1.md`.
 
+The research-only Next Best Opportunities selector is documented at `../../../marketops/Next_Best_Opportunities_v1.md`. It combines existing valuation, EROC, Risk/Reward, and canonical quote evidence into mutually exclusive Strategic Upside and Downside Risk outcomes.
+
 The implemented SRI Foundation is documented at `daily_market_surveillance/operations/sector_rotation_intelligence.md`; it provides research-only, price-led sector and industry context and remains separate from the signal and opportunity lifecycle.
 
 Historical and target-architecture source documents still exist under `docs/marketops/`. New operational documentation should prefer the concrete use-case folder unless it applies to all MarketOps use cases.
