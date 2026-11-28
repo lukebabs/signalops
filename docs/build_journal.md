@@ -10427,3 +10427,10 @@ Published `ghcr.io/syncratic-inc/signalops-marketops-k8s-job-runner:20261015-wat
 - Reworked the Review Queue default presentation around active triage: Active Triage and Audit History modes, Needs Attention and Needs Evidence lanes, compact queue summaries, and analyst-facing Watch/Investigate/Needs evidence/Dismiss/Resolve labels mapped to the existing append-only dispositions.
 - Preserved both analyst workflows: `/marketops/review` remains the cross-source Review Queue, while `/marketops/opportunities` is presented as the Opportunity Ledger for persisted opportunity lifecycle and outcome records.
 
+### 2026-11-28 — Shared vertical-detail interaction contract
+
+- Documented the platform UX principle for right-side vertical detail surfaces in `docs/marketops/MarketOps_UX_Vertical_Detail_Interaction_Principles_v1.md`.
+- Canonical asset inspection now has one interaction contract: clicking an asset/ticker opens the shared read-only Asset Detail drawer; clicking a workflow row opens that workflow's own contextual drawer.
+- The contract preserves list context, filters, scroll position, route stability, light/dark accessibility, mobile behavior, and explicit close semantics. It also prohibits detail inspection from mutating data or triggering provider polling.
+- Assets, Review Queue, Opportunity Ledger, Strategic Opportunities, and Earnings are documented as separate workflows that reuse the interaction pattern without merging their records or lifecycle semantics.
+
