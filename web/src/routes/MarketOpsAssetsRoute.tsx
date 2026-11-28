@@ -695,7 +695,7 @@ export function AssetOptionsPanel({
   const intradayQ = useMarketOpsIntradayConditions(tenantId, "all_active", symbol);
   const corroborationQ = useMarketOpsAssetAlgorithmObservations(tenantId, symbol);
   const corroborationSummaryQ = useMarketOpsAlgorithmObservationsSummary(tenantId);
-  const [analysisTab, setAnalysisTab] = useState<"overview" | "active_indicators">("overview");
+  const [analysisTab, setAnalysisTab] = useState<"overview" | "active_indicators" | "technical_options">("overview");
   const hypothesisQ = useMarketOpsHypothesisEvaluations({ tenant_id: tenantId, symbol, triggered: true, limit: 12 });
   const adjudicationsQ = useMarketOpsAlgorithmAdjudications({ tenant_id: tenantId, symbol, limit: 12 });
   const distRows = (distQ.data?.options_distributions ?? []).map(summarizeMarketOpsOptionsDistribution);
@@ -738,6 +738,7 @@ export function AssetOptionsPanel({
       <div className="flex gap-1 border-b border-gray-200">
         <button type="button" onClick={() => setAnalysisTab("overview")} className={`-mb-px border-b-2 px-2 py-1 text-xs ${analysisTab === "overview" ? "border-violet-600 font-semibold text-violet-700" : "border-transparent text-gray-500"}`}>Overview</button>
         <button type="button" onClick={() => setAnalysisTab("active_indicators")} className={`-mb-px border-b-2 px-2 py-1 text-xs ${analysisTab === "active_indicators" ? "border-violet-600 font-semibold text-violet-700" : "border-transparent text-gray-500"}`}>Active Indicators</button>
+        <button type="button" onClick={() => setAnalysisTab("technical_options")} className={`-mb-px border-b-2 px-2 py-1 text-xs ${analysisTab === "technical_options" ? "border-violet-600 font-semibold text-violet-700" : "border-transparent text-gray-500"}`}>Technical Options</button>
       </div>
       {analysisTab === "active_indicators" ? <ResearchHypothesesPanel tenantId={tenantId} symbol={symbol} evaluations={hypothesisQ.data?.hypothesis_evaluations ?? []} loading={hypothesisQ.isLoading} error={hypothesisQ.isError} /> : <>
         <div className="rounded border border-blue-100 bg-blue-50 p-2"><div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-blue-700">Latest intraday condition</div><p className="mb-2 text-[11px] text-blue-700">Latest 15-minute price-action monitor result; separate from end-of-day Market State hypotheses.</p>{intradayQ.isLoading ? <div className="text-xs text-gray-500">Loading intraday snapshots…</div> : intradayQ.isError ? <div className="text-xs text-red-700">Intraday snapshots are unavailable.</div> : intradayQ.data?.snapshots.length ? <div className="space-y-2">{intradayQ.data.snapshots.slice(0, 1).map((snapshot) => <div key={snapshot.snapshot_id} className="border-t border-blue-100 pt-1 first:border-t-0 first:pt-0"><div className="text-[10px] text-gray-500">{formatUtc(snapshot.as_of_time)} · {snapshot.market_status}</div>{snapshot.conditions.length ? snapshot.conditions.map((item) => <div key={item.key} className="mt-1 text-xs"><span className={item.tone === "positive" ? "font-medium text-green-700" : item.tone === "negative" ? "font-medium text-red-700" : "font-medium text-gray-700"}>{item.title}</span><div className="text-gray-600">{item.evidence}</div><div className="text-gray-500">{item.interpretation}</div></div>) : <div className="text-xs text-gray-500">No condition exceeded the monitor threshold.</div>}</div>)}</div> : <div className="text-xs text-gray-500">No persisted intraday snapshot yet.</div>}</div>
@@ -749,6 +750,7 @@ export function AssetOptionsPanel({
         {adjudicationsQ.data?.algorithm_adjudications.length ? <div className="rounded border border-violet-200 bg-white p-2 text-[11px] text-violet-800"><div className="font-semibold uppercase">Independent adjudication</div>{adjudicationsQ.data.algorithm_adjudications.slice(0,4).map((item) => <div key={item.adjudication_id} className="mt-1"><span className={item.verdict === "confirmed" ? "font-medium text-green-700" : item.verdict === "contradicted" ? "font-medium text-red-700" : "font-medium text-gray-600"}>{item.verdict}</span> · {item.hypothesis_key} · confidence {(item.confidence * 100).toFixed(0)}%</div>)}</div> : hypothesisQ.data?.hypothesis_evaluations.length ? <div className="rounded border border-violet-100 bg-white p-2 text-[11px] text-violet-800">Triggered hypotheses await independent platform adjudication.</div> : null}
       </>}
 
+      {analysisTab === "technical_options" ? <>
       {/* Coverage strip */}
       <div className="rounded border border-gray-200 bg-gray-50 p-2">
         <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">Coverage</div>
@@ -960,6 +962,7 @@ export function AssetOptionsPanel({
           Chain numeric columns are server-nullable; absent open interest / volume render as `—` and weaken call/put ratio interpretation.
         </p>
       </div>
+      </> : null}
     </div>
   );
 }
