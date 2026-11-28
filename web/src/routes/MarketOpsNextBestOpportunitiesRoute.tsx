@@ -43,15 +43,16 @@ function buildRows(valuations: ValuationRow[], eroc: ErocRow[], riskReward: Awai
     const regime = String(trace.regime ?? '');
     const technical = regime === 'fading_drift' || regime === 'climactic_extension' || Boolean(trace.reversal_candidate);
     const bearish = String(risk?.direction ?? '').toUpperCase() === 'BEARISH' || trace.direction === 'BEARISH';
+    const bullish = String(risk?.direction ?? '').toUpperCase() === 'BULLISH' || trace.direction === 'BULLISH';
     const financial = valuation?.dosm?.trace?.component_scores ?? {};
     const balanceSheet = asNumber(financial.balance_sheet_score) ?? asNumber(financial.financial_resilience_score);
     const families = [valuation ? 'valuation and annual financials' : undefined, erocRow && technical ? 'EROC technical regime' : undefined, risk ? 'Risk/Reward breadth' : undefined].filter(Boolean) as string[];
     // The two strategic outcomes are mutually exclusive. Distress is only an
     // upside candidate when modeled fair value is above price; stretch is only
     // a downside candidate when modeled fair value is below price.
-    const distressEligible = dosm != null && dosm <= dosmMax && fairValueGap != null && fairValueGap > 0 && families.length >= MIN_EVIDENCE_FAMILIES;
+    const distressEligible = dosm != null && dosm <= dosmMax && (technical || bullish) && families.length >= MIN_EVIDENCE_FAMILIES;
     const stretchEligible = premium != null && premium >= stretchMin && fairValueGap != null && fairValueGap < 0 && bearish && families.length >= MIN_EVIDENCE_FAMILIES;
-    const distressScore = Math.max(0, Math.min(100, (10 - (dosm ?? 10)) * 7 + (technical ? 18 : 0) + (bearish ? 10 : 0) + Math.max(0, balanceSheet ?? 0) * 2));
+    const distressScore = Math.max(0, Math.min(100, (10 - (dosm ?? 10)) * 7 + (technical ? 18 : 0) + (bullish ? 16 : 0) + (fairValueGap != null && fairValueGap > 0 ? 12 : 0) + Math.max(0, balanceSheet ?? 0) * 2));
     const stretchScore = Math.max(0, Math.min(100, Math.min(50, (premium ?? 0) * 100) + (technical ? 22 : 0) + (bearish ? 18 : 0)));
     const selectedLane = lane === 'all'
       ? distressEligible && stretchEligible ? (distressScore >= stretchScore ? 'strategic_distress' : 'valuation_stretch')
@@ -60,16 +61,14 @@ function buildRows(valuations: ValuationRow[], eroc: ErocRow[], riskReward: Awai
         : lane === 'valuation_stretch' && stretchEligible ? 'valuation_stretch' : null;
     if (!selectedLane) return null;
     const score = selectedLane === 'strategic_distress'
-      ? Math.max(0, Math.min(100, (10 - (dosm ?? 10)) * 7 + (technical ? 18 : 0) + (bearish ? 10 : 0) + Math.max(0, balanceSheet ?? 0) * 2))
+      ? Math.max(0, Math.min(100, (10 - (dosm ?? 10)) * 7 + (technical ? 18 : 0) + (bullish ? 16 : 0) + (fairValueGap != null && fairValueGap > 0 ? 12 : 0) + Math.max(0, balanceSheet ?? 0) * 2))
       : Math.max(0, Math.min(100, Math.min(50, (premium ?? 0) * 100) + (technical ? 22 : 0) + (bearish ? 18 : 0)));
     const confidence = Math.min(100, families.length * 25 + (valuation?.confidence ?? 0) * 0.25);
-    const strategicRiskReward = fairValueGap == null
-      ? { label: 'Unresolved', tone: 'text-gray-600 dark:text-gray-400', detail: 'Fair value and canonical price are not both available.' }
-      : fairValueGap >= 0.25
-      ? { label: 'Strategic upside', tone: 'text-emerald-700 dark:text-emerald-300', detail: `Modeled fair value is ${pct(fairValueGap)} above the canonical price.` }
-        : fairValueGap <= -0.2
-          ? { label: 'Downside risk', tone: 'text-red-700 dark:text-red-300', detail: `Modeled fair value is ${pct(Math.abs(fairValueGap))} below the canonical price.` }
-          : { label: 'Balanced / unconfirmed', tone: 'text-amber-700 dark:text-amber-300', detail: `Modeled fair value gap is ${pct(fairValueGap)}; strategic asymmetry is not established.` };
+    const strategicRiskReward = selectedLane === 'strategic_distress'
+      ? { label: 'Strategic upside', tone: 'text-emerald-700 dark:text-emerald-300', detail: fairValueGap != null && fairValueGap > 0 ? `Modeled fair value is ${pct(fairValueGap)} above the canonical price, supported by recovery evidence.` : `Recovery setup is supported by ${technical ? 'a fading/reversal technical regime' : 'improving Risk/Reward breadth'}; fair-value recovery is not yet confirmed.` }
+      : fairValueGap == null
+        ? { label: 'Unresolved', tone: 'text-gray-600 dark:text-gray-400', detail: 'Fair value and canonical price are not both available.' }
+        : { label: 'Downside risk', tone: 'text-red-700 dark:text-red-300', detail: `Modeled fair value is ${pct(Math.abs(fairValueGap))} below the canonical price with bearish corroboration.` };
     return { ticker, score, confidence, valuation, eroc: erocRow, risk, families, premium, balanceSheet, regime, lane: selectedLane, strategicRiskReward };
   }).filter(Boolean).sort((a: any, b: any) => (b.score - a.score));
 }
