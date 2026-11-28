@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ThemedEChart as ReactECharts } from "../components/ThemedEChart";
 import { useTenant } from "../auth/session";
-import { useMarketOpsIntradayConditions, useMarketOpsSignalOverview, useSyncraticInsights } from "../api/queries";
+import { useMarketOpsAssets, useMarketOpsIntradayConditions, useMarketOpsSignalOverview, useSyncraticInsights } from "../api/queries";
+import { AssetDetailDrawer } from "./MarketOpsAssetsRoute";
 import { api } from "../api/client";
 import { LoadingState, EmptyState, ErrorState } from "../components/States";
 import { TechnicalScoreDistributionChart } from "../components/SignalOverviewAggregateCharts";
@@ -71,8 +72,10 @@ export function MarketOpsDashboardRoute() {
     members: MarketOpsSignalOverviewMember[];
   } | null>(null);
   const [expandedNarrativeId, setExpandedNarrativeId] = useState<string | null>(null);
+  const [selectedTicker, setSelectedTicker] = useState<string | null>(null);
   const [erocEnabled, setErocEnabled] = useState(false);
   const query = useMarketOpsSignalOverview(tenantId, "all_active", window);
+  const assetsQ = useMarketOpsAssets({ tenant_id: tenantId, universe_group: "all_active", active_only: true, limit: 1000 });
   const data = query.data;
   const reversalQ = useQuery({
     queryKey: ["marketops-eroc", tenantId],
@@ -105,10 +108,11 @@ export function MarketOpsDashboardRoute() {
     const timer = globalThis.setTimeout(() => setErocEnabled(true), 250);
     return () => globalThis.clearTimeout(timer);
   }, [data]);
-  const openAsset = (symbol: string) =>
-    void navigate({ to: "/marketops/state", search: { symbol } });
+  const openAsset = (symbol: string) => setSelectedTicker(symbol.toUpperCase());
+  const selectedAsset = selectedTicker ? (assetsQ.data?.assets ?? []).find((asset) => asset.ticker.toUpperCase() === selectedTicker) : undefined;
   return (
     <div className="space-y-3">
+      {selectedAsset ? <AssetDetailDrawer asset={selectedAsset} tenantId={tenantId} onClose={() => setSelectedTicker(null)} /> : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-lg font-semibold">MarketOps Dashboard</h1>
