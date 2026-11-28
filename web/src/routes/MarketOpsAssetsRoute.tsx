@@ -490,14 +490,14 @@ function AssetMobileCard({ asset, selected, onSelect, tenantId, quote, condition
   </article>;
 }
 
-export function AssetDetailDrawer({ asset, tenantId, condition, riskReward, onClose }: { asset: DisplayAsset; tenantId: string; condition?: MarketOpsIntradayConditionSnapshot; riskReward?: MarketOpsRiskRewardSummary; onClose: () => void }) {
+export function AssetDetailDrawer({ asset, tenantId, condition, riskReward, additionalContent, onClose }: { asset: DisplayAsset; tenantId: string; condition?: MarketOpsIntradayConditionSnapshot; riskReward?: MarketOpsRiskRewardSummary; additionalContent?: React.ReactNode; onClose: () => void }) {
   return <div className="fixed inset-0 z-40 flex justify-end bg-slate-950/30" role="presentation" onClick={onClose}>
     <aside role="dialog" aria-modal="true" aria-label={`Asset detail ${asset.ticker}`} className="flex h-full w-full max-w-2xl flex-col overflow-y-auto border-l border-slate-200 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.25)] dark:border-slate-700 dark:bg-slate-950" onClick={(event) => event.stopPropagation()}>
       <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-slate-200 bg-white/95 px-5 py-4 backdrop-blur dark:border-slate-700 dark:bg-slate-950/95">
         <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">Asset detail</p><h2 className="mt-1 text-lg font-semibold text-slate-950 dark:text-slate-50">{asset.display_name || asset.company || asset.ticker} <span className="font-mono text-sm text-slate-500">{asset.ticker}</span></h2><p className="mt-0.5 text-xs text-slate-500">Persisted MarketOps evidence and intelligence</p></div>
         <button type="button" onClick={onClose} aria-label="Close asset detail" title="Close asset detail" className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950 focus:outline-none focus:ring-2 focus:ring-brand-500/40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-slate-500 dark:hover:bg-slate-800 dark:hover:text-white"><X size={15} strokeWidth={2} /> <span>Close</span></button>
       </div>
-      <div className="p-5"><AssetPreviewPanel asset={asset} tenantId={tenantId} condition={condition} riskReward={riskReward} onClose={onClose} /></div>
+      <div className="space-y-3 p-5"><AssetPreviewPanel asset={asset} tenantId={tenantId} condition={condition} riskReward={riskReward} onClose={onClose} />{additionalContent}</div>
     </aside>
   </div>;
 }
