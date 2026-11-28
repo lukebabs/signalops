@@ -9,7 +9,7 @@ import {
   EEOMAssessmentGuide,
   EEOMSelectedSignals,
 } from "../components/EEOMAssessmentDetails";
-import { AssetDetailDrawer } from "./MarketOpsAssetsRoute";
+import { AssetContextHeader, AssetDetailDrawer } from "./MarketOpsAssetsRoute";
 import { useMarketOpsAssets } from "../api/queries";
 export function MarketOpsEEOMRoute() {
   const tenantId = useTenant();
@@ -129,16 +129,16 @@ export function MarketOpsEEOMRoute() {
           </table>
         </div>
       )}
-      {selectedRow ? <EEOMDetailDrawer row={selectedRow} historyRows={historyRows} loading={historyQ.isFetching} error={historyQ.isError ? historyQ.error : null} onClose={() => setSelected(null)} /> : null}
+      {selectedRow ? <EEOMDetailDrawer row={selectedRow} asset={(assetsQ.data?.assets ?? []).find((asset) => asset.ticker.toUpperCase() === selectedRow.ticker.toUpperCase())} historyRows={historyRows} loading={historyQ.isFetching} error={historyQ.isError ? historyQ.error : null} onClose={() => setSelected(null)} /> : null}
       {selectedTicker ? (() => { const asset = (assetsQ.data?.assets ?? []).find((item) => item.ticker.toUpperCase() === selectedTicker.toUpperCase()); return asset ? <AssetDetailDrawer asset={asset} tenantId={tenantId} onClose={() => setSelectedTicker(null)} /> : null; })() : null}
     </div>
   );
 }
 
-function EEOMDetailDrawer({ row, historyRows, loading, error, onClose }: { row: any; historyRows: any[]; loading: boolean; error: unknown; onClose: () => void }) {
+function EEOMDetailDrawer({ row, asset, historyRows, loading, error, onClose }: { row: any; asset?: any; historyRows: any[]; loading: boolean; error: unknown; onClose: () => void }) {
   return <div className="fixed inset-0 z-40 flex justify-end bg-slate-950/30" role="presentation" onClick={onClose}>
     <aside role="dialog" aria-modal="true" aria-label={`EEOM detail ${row.ticker}`} className="flex h-full w-full max-w-2xl flex-col overflow-y-auto border-l border-slate-200 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.25)] dark:border-slate-700 dark:bg-slate-950" onClick={(event) => event.stopPropagation()}>
-      <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-slate-200 bg-white/95 px-5 py-4 backdrop-blur dark:border-slate-700 dark:bg-slate-950/95"><div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">Earnings Opportunity Intelligence</p><h2 className="mt-1 text-lg font-semibold text-slate-950 dark:text-slate-50">{row.ticker}</h2><p className="mt-0.5 text-xs text-slate-500">Persisted earnings setup evidence and evolution</p></div><button type="button" onClick={onClose} aria-label="Close EEOM detail" title="Close EEOM detail" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"><X size={15} /> Close</button></div>
+      <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-slate-200 bg-white/95 px-5 py-4 backdrop-blur dark:border-slate-700 dark:bg-slate-950/95"><AssetContextHeader asset={asset} subtitle="Persisted earnings setup evidence and evolution" /><button type="button" onClick={onClose} aria-label="Close EEOM detail" title="Close EEOM detail" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"><X size={15} /> Close</button></div>
       <div className="space-y-3 p-5"><div className="rounded border border-brand-200 bg-brand-50 p-3 dark:border-brand-800 dark:bg-brand-950/30"><div className="flex flex-wrap items-center gap-3"><span className="font-mono text-base font-semibold">{row.ticker}</span><span className="font-semibold">{Number(row.score).toFixed(1)} / 10</span><span className="capitalize text-xs">{String(row.posture).replace(/_/g, " ")}</span><span className="capitalize text-xs">{String(row.classification).replace(/_/g, " ")}</span></div><div className="mt-2 text-xs text-gray-700 dark:text-gray-300">Earnings {row.earnings_date} · evidence {row.evidence_quality}</div></div><EEOMSelectedSignals row={row} /><EEOMEvolutionHistory rows={historyRows} loading={loading} error={error} /></div>
     </aside>
   </div>;

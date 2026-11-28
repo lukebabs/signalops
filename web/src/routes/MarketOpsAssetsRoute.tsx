@@ -52,9 +52,9 @@ const DEFAULT_ASSET_COLUMN_WIDTHS: Record<AssetColumnKey, number> = { rank: 70, 
 
 type DisplayAsset = MarketOpsAsset & { subscriberCoverage?: MarketOpsPendingAsset };
 
-type SharedEODContext = { sessionDate: string; close?: number; provider: string; qualityState: string; asOfTime?: string };
+export type SharedEODContext = { sessionDate: string; close?: number; provider: string; qualityState: string; asOfTime?: string };
 
-function sharedEODContext(asset: MarketOpsAsset): SharedEODContext | undefined {
+export function sharedEODContext(asset: MarketOpsAsset): SharedEODContext | undefined {
   if (asset.source_id !== "subscriber_global_eod" || !asset.metadata || typeof asset.metadata !== "object") return undefined;
   const metadata = asset.metadata as Record<string, unknown>;
   const sessionDate = typeof metadata.current_eod_session_date === "string" ? metadata.current_eod_session_date : "";
@@ -66,6 +66,11 @@ function sharedEODContext(asset: MarketOpsAsset): SharedEODContext | undefined {
     qualityState: typeof metadata.current_eod_quality_state === "string" ? metadata.current_eod_quality_state : "quality unavailable",
     asOfTime: typeof metadata.current_eod_as_of_time === "string" ? metadata.current_eod_as_of_time : undefined,
   };
+}
+
+export function AssetContextHeader({ asset, subtitle }: { asset?: MarketOpsAsset; subtitle: string }) {
+  const context = asset ? sharedEODContext(asset) : undefined;
+  return <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">Asset context</p><h2 className="mt-1 text-lg font-semibold text-slate-950 dark:text-slate-50">{asset?.display_name || asset?.company || "Asset"} {asset ? <span className="font-mono text-sm text-slate-500">{asset.ticker}</span> : null}</h2><p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>{context?.sessionDate ? <p className="mt-1 text-[11px] text-emerald-700 dark:text-emerald-300">Global EOD close {context.close == null ? "unavailable" : context.close.toFixed(2)} · session {context.sessionDate}</p> : null}</div>;
 }
 
 function subscriberPendingDisplayAsset(tenantId: string, asset: MarketOpsPendingAsset, rank: number): DisplayAsset {
