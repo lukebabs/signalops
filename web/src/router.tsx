@@ -86,6 +86,9 @@ const MarketOpsEEOMRoute = lazy(() => import("./routes/MarketOpsEEOMRoute").then
 const MarketOpsOpportunitiesRoute = lazy(() =>
   import('./routes/MarketOpsOpportunitiesRoute').then((m) => ({ default: m.MarketOpsOpportunitiesRoute })),
 );
+const MarketOpsNextBestOpportunitiesRoute = lazy(() =>
+  import('./routes/MarketOpsNextBestOpportunitiesRoute').then((m) => ({ default: m.MarketOpsNextBestOpportunitiesRoute })),
+);
 const MarketOpsSignalAssuranceRoute = lazy(() =>
   import('./routes/MarketOpsSignalAssuranceRoute').then((m) => ({ default: m.MarketOpsSignalAssuranceRoute })),
 );
@@ -296,6 +299,11 @@ const marketopsOpportunitiesRoute = createRoute({
   }),
   component: MarketOpsOpportunitiesRoute,
 });
+const marketopsNextBestOpportunitiesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/marketops/next-best-opportunities',
+  component: MarketOpsNextBestOpportunitiesRoute,
+});
 const marketopsSignalAssuranceRoute = createRoute({ getParentRoute: () => rootRoute, path: '/marketops/assurance', component: () => <SubscriptionFeatureGate feature="signal_assurance_analytics" title="Signal Assurance Analytics"><MarketOpsSignalAssuranceRoute /></SubscriptionFeatureGate> });
 const marketopsSRIRoute = createRoute({ getParentRoute: () => rootRoute, path: "/marketops/sectors", component: MarketOpsSRIRoute });
 const marketopsBacktestsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/marketops/backtests', component: MarketOpsBacktestsRoute });
@@ -401,6 +409,7 @@ const routeTree = rootRoute.addChildren([
   marketopsDsmRoute,
   marketopsValuationRoute, marketopsERocRoute, marketopsEEOMRoute,
   marketopsOpportunitiesRoute,
+  marketopsNextBestOpportunitiesRoute,
   marketopsSignalAssuranceRoute,
   marketopsSRIRoute,
   marketopsBacktestsRoute,

@@ -56,6 +56,7 @@ export type AppRoutePath =
   | '/marketops/valuation'
   | '/marketops/eroc' | '/marketops/earnings'
   | '/marketops/opportunities'
+  | '/marketops/next-best-opportunities'
   | '/marketops/assurance'
   | '/marketops/sectors'
   | '/marketops/backtests'
@@ -125,6 +126,7 @@ const MARKETOPS_NAV: NavItem[] = [
   { module: 'eroc', to: '/marketops/eroc', label: 'Exhaustive Reversal', subscriptionFeature: 'distressed_opportunity_intelligence' },
   { module: 'earnings', to: '/marketops/earnings', label: 'Earnings Opportunity Intelligence', subscriptionFeature: 'earnings_opportunity_intelligence' },
   { module: 'opportunities', to: '/marketops/opportunities', label: 'Opportunities' },
+  { module: 'next_best_opportunities', to: '/marketops/next-best-opportunities', label: 'Next Best Opportunities' },
   { module: 'sectors', to: '/marketops/sectors', label: 'Sector Rotation Intelligence' },
   { module: 'syncratic', to: '/marketops/syncratic', label: 'Syncratic Intelligence' },
   { module: 'settings', to: '/marketops/settings', label: 'Settings' },
