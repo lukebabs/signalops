@@ -415,10 +415,11 @@ function AssetPreviewPanel({ asset, tenantId, condition, riskReward, onClose }: 
             <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-700">{asset.ticker}</span>
           </div>
           <p className="mt-1 text-[11px] text-gray-500">Asset preview · persisted MarketOps evidence and intelligence</p>
+          {sharedEOD ? <p className="mt-1 text-[11px] text-emerald-700 dark:text-emerald-300">Global EOD close {sharedEOD.close == null ? "unavailable" : sharedEOD.close.toFixed(2)} · session {sharedEOD.sessionDate}</p> : null}
         </div>
         <button type="button" onClick={onClose} className="inline-flex items-center gap-1 rounded border border-gray-300 bg-white px-2 py-1 text-xs text-gray-600 hover:bg-gray-50"><X size={14} /> Close preview</button>
       </div>
-      {asset.subscriberCoverage ? <PendingAssetCoveragePanel asset={asset.subscriberCoverage} onClose={onClose} /> : sharedEOD ? <SharedGlobalEODPanel context={sharedEOD} hasIntradayEvidence={Boolean(condition)} hasRiskRewardEvidence={Boolean(riskReward)} onClose={onClose} /> : null}
+      {asset.subscriberCoverage ? <PendingAssetCoveragePanel asset={asset.subscriberCoverage} onClose={onClose} /> : null}
       <AssetOptionsPanel tenantId={tenantId} symbol={asset.ticker} onClose={onClose} />
     </div>
   );
