@@ -265,13 +265,11 @@ function HypothesisMonitor({
 
 function IndicatorCards({
   events,
-  selected,
-  onSelect,
+  onAssetSelect,
   live,
 }: {
   events: any[];
-  selected: string;
-  onSelect: (key: string) => void;
+  onAssetSelect: (symbol: string) => void;
   live: boolean;
 }) {
   if (!events.length)
@@ -292,9 +290,7 @@ function IndicatorCards({
           <div key={event.eventId}>
             <button
               type="button"
-              onClick={() =>
-                onSelect(selected === event.eventId ? "" : event.eventId)
-              }
+              onClick={() => onAssetSelect(event.symbol)}
               className={`w-full rounded border p-3 text-left transition-colors ${event.tone === "positive" ? "border-green-200 bg-green-50" : event.tone === "negative" ? "border-red-200 bg-red-50" : "border-gray-200 bg-white"} hover:border-brand-400`}
             >
               <div className="flex flex-wrap justify-between gap-2">
@@ -336,16 +332,6 @@ function IndicatorCards({
                 </div>
               </div>
             </button>
-            {selected === event.eventId ? (
-              <div className="mt-1 rounded border border-brand-200 bg-brand-50 p-3 text-xs">
-                {live && !completed ? <p className="text-gray-700">{event.interpretation} This 15-minute snapshot is a current condition, not a daily hypothesis or recommendation.</p> : null}
-                {event.analystQuestion ? (
-                  <p className="mt-1 text-gray-600">
-                    Analyst question: {event.analystQuestion}
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
           </div>
         );
       })}
@@ -383,7 +369,7 @@ export function MarketOpsIndicatorReelRoute() {
     : null;
   return (
     <>
-      <MarketOpsIndicatorReelContent />
+      <MarketOpsIndicatorReelContent onAssetSelect={setSelectedTicker} />
       {asset ? (
         <AssetDetailDrawer
           asset={asset}
@@ -395,7 +381,11 @@ export function MarketOpsIndicatorReelRoute() {
   );
 }
 
-function MarketOpsIndicatorReelContent() {
+function MarketOpsIndicatorReelContent({
+  onAssetSelect,
+}: {
+  onAssetSelect: (symbol: string) => void;
+}) {
   const tenant = useTenant();
   const watchlist = useMarketOpsWatchlistContext();
   const states = useQuery({
@@ -416,7 +406,6 @@ function MarketOpsIndicatorReelContent() {
   });
   const [search, setSearch] = useState("");
   const [tone, setTone] = useState("");
-  const [selectedEvent, setSelectedEvent] = useState("");
   const [selectedHypothesis, setSelectedHypothesis] = useState("");
   const [horizon, setHorizon] = useState<"live" | "eod" | "all">("live");
   const currentEvaluations = useMemo(() => {
@@ -625,8 +614,7 @@ function MarketOpsIndicatorReelContent() {
                 </div>
                 <IndicatorCards
                   events={promotedLiveEvents}
-                  selected={selectedEvent}
-                  onSelect={setSelectedEvent}
+                  onAssetSelect={onAssetSelect}
                   live
                 />
               </section>
@@ -656,8 +644,7 @@ function MarketOpsIndicatorReelContent() {
                 </div>
                 <IndicatorCards
                   events={eodEvents}
-                  selected={selectedEvent}
-                  onSelect={setSelectedEvent}
+                  onAssetSelect={onAssetSelect}
                   live={false}
                 />
               </section>
