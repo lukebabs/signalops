@@ -19,6 +19,15 @@ There are two intentional selection semantics:
 
 This distinction lets an analyst move from “what is true about this asset?” to “why is this item in this workflow?” without conflating the two questions.
 
+### Apply the distinction consistently within analytical tables
+
+The same table may expose both interaction types. In Value Intelligence, Distressed Opportunity Intelligence, Exhaustive Reversal, and future analytical queues:
+
+- Clicking the row body opens the workflow or analytical-context drawer (for example, DOSM/VC provenance or EROC reversal evidence).
+- Clicking the company name or ticker opens the canonical Asset Detail drawer.
+- The asset click must prevent route navigation; `/marketops/state` is an available deep link, not the default interaction for an in-context selection.
+- Workflow evidence belongs in the vertical drawer, never as an inline expansion that shifts table rows.
+
 ### Reuse the canonical asset surface
 
 Asset cards are implemented once and reused across Assets, Review Queue, Strategic Opportunities, Earnings Opportunity Intelligence, and future workbenches. New surfaces should pass the selected symbol to the shared drawer rather than duplicate cards or create a competing asset-detail route.
@@ -49,5 +58,7 @@ Before introducing a new detail interaction, verify:
 3. The list's filters, sort, scroll position, and route remain intact after close.
 4. The surface is usable in light mode, dark mode, desktop, and mobile widths.
 5. Playwright coverage asserts open, close, direct asset selection, workflow-row selection, and no unintended route navigation.
+
+For analytical tables, the regression must additionally assert that row-body and ticker clicks open different dialog labels and that both preserve the originating route.
 
 These principles make vertical detail a platform interaction contract rather than a page-specific redesign.
