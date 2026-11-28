@@ -5,7 +5,7 @@ import { ThemedEChart as ReactECharts } from "../components/ThemedEChart";
 import { useTenant } from "../auth/session";
 import { useMarketOpsAssets, useMarketOpsIntradayConditions, useMarketOpsSignalOverview, useSyncraticInsights } from "../api/queries";
 import { AssetDetailDrawer } from "./MarketOpsAssetsRoute";
-import { EROCInsightDrawer } from "./MarketOpsEROCRoute";
+import { EROCAssetDrawer } from "./MarketOpsEROCRoute";
 import { api } from "../api/client";
 import { LoadingState, EmptyState, ErrorState } from "../components/States";
 import { TechnicalScoreDistributionChart } from "../components/SignalOverviewAggregateCharts";
@@ -185,6 +185,7 @@ export function MarketOpsDashboardRoute() {
                 <ExhaustiveReversalQueue
                   rows={reversalQ.data?.results ?? []}
                   loading={erocEnabled && reversalQ.isLoading}
+                  assets={assetsQ.data?.assets ?? []}
                 />
               </div>
               <div className="order-2 min-w-0">
@@ -855,9 +856,11 @@ function Intraday({
 function ExhaustiveReversalQueue({
   rows,
   loading,
+  assets,
 }: {
   rows: any[];
   loading: boolean;
+  assets: any[];
 }) {
   const [selected, setSelected] = useState<any | null>(null);
   const candidates = rows
@@ -876,7 +879,7 @@ function ExhaustiveReversalQueue({
     .slice(0, 8);
   return (
     <section className="rounded border border-gray-200 bg-white p-3">
-      {selected ? <EROCInsightDrawer row={selected} onClose={() => setSelected(null)} /> : null}
+      {selected ? <EROCAssetDrawer row={selected} asset={assets.find((asset) => asset.ticker.toUpperCase() === selected.ticker.toUpperCase())} onClose={() => setSelected(null)} /> : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="text-xs font-semibold text-gray-800">
