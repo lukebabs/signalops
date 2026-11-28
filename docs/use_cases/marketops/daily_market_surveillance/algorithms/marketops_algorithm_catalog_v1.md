@@ -92,7 +92,7 @@ The weekday post-close run starts **16:30 ET**: collection/normalization, Market
 
 - `/marketops/valuation`: VC/DOSM and tactical calculation trace.
 - `/marketops/eroc`: reversal assessment and evidence.
-- `/marketops/opportunities`: canonical convergent review queue. `/marketops/review` is retained only as a compatibility redirect.
+- `/marketops/review`: cross-source, asset-grouped Review Queue. `/marketops/opportunities`: persisted Opportunity Ledger for lifecycle, evidence, outcomes, and dispositions.
 - `/admin/algorithms`: registry definitions for VC, DOSM, Risk/Reward, Tactical Posture, and EROC.
 
 FMP is rate-limited and strategic/weekly. Routine valuation and tactical refreshes reuse retained financial snapshots and never poll FMP unless invoked with `--refresh-financials`; the weekly post-close and FMP continuation jobs are the only scheduled callers authorized to pass that flag. EROC/options flow use aggregate volume and cannot infer intent. Technical results can change after each completed session. Threshold changes require replay/calibration evidence, not a small live sample.

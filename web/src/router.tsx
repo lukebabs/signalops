@@ -72,6 +72,9 @@ const CyberOpsSettingsRoute = lazy(() =>
 const MarketOpsDashboardRoute = lazy(() =>
   import('./routes/MarketOpsDashboardRoute').then((m) => ({ default: m.MarketOpsDashboardRoute })),
 );
+const MarketOpsReviewQueueRoute = lazy(() =>
+  import("./routes/MarketOpsReviewQueueRoute").then((m) => ({ default: m.MarketOpsReviewQueueRoute })),
+);
 const MarketOpsDsmRoute = lazy(() =>
   import('./routes/MarketOpsDsmRoute').then((m) => ({ default: m.MarketOpsDsmRoute })),
 );
@@ -245,7 +248,7 @@ function MarketOpsIndexRouteComponent() {
 // business logic is duplicated.
 const marketopsIndexRoute = createRoute({ getParentRoute: () => rootRoute, path: '/marketops', component: MarketOpsIndexRouteComponent });
 const marketopsDashboardRoute = createRoute({ getParentRoute: () => rootRoute, path: '/marketops/dashboard', component: MarketOpsDashboardRoute });
-const marketopsReviewRoute = createRoute({ getParentRoute: () => rootRoute, path: '/marketops/review', component: () => <LegacyRedirect to="/marketops/opportunities" /> });
+const marketopsReviewRoute = createRoute({ getParentRoute: () => rootRoute, path: '/marketops/review', component: MarketOpsReviewQueueRoute });
 const marketopsProvidersRoute = createRoute({ getParentRoute: () => rootRoute, path: '/marketops/providers', component: () => <LegacyRedirect to="/admin/sources" /> });
 const marketopsRawEventsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/marketops/raw-events', component: () => <LegacyRedirect to="/admin/raw-events" /> });
 const marketopsNormalizedRoute = createRoute({ getParentRoute: () => rootRoute, path: '/marketops/normalized', component: () => <LegacyRedirect to="/admin/normalized-events" /> });
