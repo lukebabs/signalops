@@ -19,7 +19,7 @@ An asset that qualifies for both is assigned to the side with the stronger evide
 
 The selector requires at least two independent evidence families from valuation/annual financials, EROC technical regime, and Risk/Reward breadth. Canonical quote and fair-value data are required to classify strategic asymmetry.
 
-The current UI exposes bounded ad-hoc selector controls for DOSM maximum and valuation-stretch minimum. These controls change cohort selection only; they do not change the VC, DOSM, EROC, or Risk/Reward algorithms.
+The current UI exposes bounded ad-hoc selector controls for the DOSM poor threshold and valuation-stretch minimum. These controls change cohort selection only; they do not change the VC, DOSM, EROC, or Risk/Reward algorithms.
 
 Default selector values are a DOSM poor threshold of `5` and valuation-stretch minimum `0%`. DOSM is interpreted strictly: scores below `5` are poor/distressed, `5` is neutral, and scores above `5` are good/resilient. Strategic Upside additionally requires a technical reversal/recovery signal plus corroboration from bullish breadth or positive modeled fair value. The two-family minimum, missing-data safeguards, and mutually exclusive assignment remain fixed.
 
@@ -29,4 +29,4 @@ The route is `/marketops/next-best-opportunities`, available from MarketOps navi
 
 ## Interpretation
 
-Low DOSM alone does not imply strategic upside. Strategic upside requires a positive modeled fair-value gap and corroborating evidence. Conversely, downside risk requires a negative fair-value gap plus bearish corroboration. Unresolved or incomplete evidence is displayed as such rather than inferred.
+Low DOSM alone does not imply strategic upside. Strategic upside requires a positive modeled fair-value gap or bullish breadth, a technical reversal/recovery regime, and corroborating evidence. Conversely, downside risk requires a negative fair-value gap plus bearish corroboration. Unresolved or incomplete evidence is displayed as such rather than inferred.
