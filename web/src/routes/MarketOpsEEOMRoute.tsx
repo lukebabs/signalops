@@ -9,8 +9,11 @@ import {
   EEOMAssessmentGuide,
   EEOMSelectedSignals,
 } from "../components/EEOMAssessmentDetails";
+import { AssetDetailDrawer } from "./MarketOpsAssetsRoute";
+import { useMarketOpsAssets } from "../api/queries";
 export function MarketOpsEEOMRoute() {
   const tenantId = useTenant();
+  const assetsQ = useMarketOpsAssets({ tenant_id: tenantId, universe_group: "all_active", active_only: true, limit: 1000 });
   const q = useQuery({
     queryKey: ["marketops-eeom", tenantId],
     queryFn: () => api.getMarketOpsEEOM(tenantId),
@@ -24,6 +27,7 @@ export function MarketOpsEEOMRoute() {
         String(a.ticker).localeCompare(String(b.ticker)),
     );
   const [selected, setSelected] = useState<string | null>(null);
+  const [selectedTicker, setSelectedTicker] = useState<string | null>(null);
   const selectedRow = rows.find((row) => row.result_id === selected) ?? null;
   const historyQ = useQuery({
     queryKey: ["marketops-eeom-history", tenantId, selectedRow?.ticker],
@@ -94,7 +98,7 @@ export function MarketOpsEEOMRoute() {
                     }
                   >
                     <td className="px-3 py-2 font-mono text-xs font-semibold">
-                      <button type="button" onClick={(event) => { event.stopPropagation(); setSelected(selected === x.result_id ? null : x.result_id); }} className="text-brand-700 underline">
+                      <button type="button" onClick={(event) => { event.stopPropagation(); setSelectedTicker(selectedTicker === x.ticker ? null : x.ticker); }} className="text-brand-700 underline">
                         {x.ticker}
                       </button>
                     </td>
@@ -126,6 +130,7 @@ export function MarketOpsEEOMRoute() {
         </div>
       )}
       {selectedRow ? <EEOMDetailDrawer row={selectedRow} historyRows={historyRows} loading={historyQ.isFetching} error={historyQ.isError ? historyQ.error : null} onClose={() => setSelected(null)} /> : null}
+      {selectedTicker ? (() => { const asset = (assetsQ.data?.assets ?? []).find((item) => item.ticker.toUpperCase() === selectedTicker.toUpperCase()); return asset ? <AssetDetailDrawer asset={asset} tenantId={tenantId} onClose={() => setSelectedTicker(null)} /> : null; })() : null}
     </div>
   );
 }
