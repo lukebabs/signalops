@@ -383,13 +383,6 @@ export function MarketOpsAssetsRoute() {
                   <RiskRewardCell summary={riskRewardMap.get(a.ticker.toUpperCase())} loading={riskRewardQ.isLoading} error={riskRewardQ.isError} sharedEOD={sharedEODContext(a)} pending={!!a.subscriberCoverage} />
                   <MarketDataUpdatedCell quote={quoteMap.get(a.ticker.toUpperCase())} intraday={conditionMap.get(a.ticker.toUpperCase())} refreshedAt={quotesQ.data?.refreshed_at ?? null} sharedEOD={sharedEODContext(a)} pending={!!a.subscriberCoverage} />
                 </tr>
-                {selectedTicker === a.ticker ? (
-                  <tr className="bg-brand-50">
-                    <td colSpan={7} className="p-3">
-                      <AssetPreviewPanel asset={a} tenantId={TENANT_ID} condition={conditionMap.get(a.ticker.toUpperCase())} riskReward={riskRewardMap.get(a.ticker.toUpperCase())} onClose={() => setSelectedTicker(null)} />
-                    </td>
-                  </tr>
-                ) : null}
                 </Fragment>
               )) : <tr><td colSpan={7} className="px-3 py-8 text-center text-xs text-gray-500">No assets match the selected filters. <button type="button" onClick={() => setQuickFilters([])} className="text-brand-700 underline hover:text-brand-800">Clear filters</button></td></tr>}
             </tbody>
@@ -401,11 +394,7 @@ export function MarketOpsAssetsRoute() {
         <EmptyState message="No MarketOps assets found for this tenant." />
       )}
 
-      {!selectedTicker ? (
-        <div className="rounded border border-gray-200 bg-white p-3">
-          <EmptyState message="Select an asset to expand its intraday evolution and persisted options intelligence." />
-        </div>
-      ) : null}
+      {selectedTicker ? (() => { const selectedAsset = data.find((asset) => asset.ticker === selectedTicker); return selectedAsset ? <AssetDetailDrawer asset={selectedAsset} tenantId={TENANT_ID} condition={conditionMap.get(selectedTicker.toUpperCase())} riskReward={riskRewardMap.get(selectedTicker.toUpperCase())} onClose={() => setSelectedTicker(null)} /> : null; })() : null}
     </div>
   );
 }
@@ -467,8 +456,19 @@ function AssetMobileCard({ asset, selected, onSelect, tenantId, quote, condition
         <div className="rounded border border-gray-100 bg-white p-2"><div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-gray-500">Updated</div><MarketDataUpdatedCell quote={quote} intraday={condition} refreshedAt={quotesRefreshedAt} sharedEOD={sharedEOD} pending={!!asset.subscriberCoverage} /></div>
       </div>
     </button>
-    {selected ? <div className="mt-3"><AssetPreviewPanel asset={asset} tenantId={tenantId} condition={condition} riskReward={riskReward} onClose={onClose} /></div> : null}
   </article>;
+}
+
+function AssetDetailDrawer({ asset, tenantId, condition, riskReward, onClose }: { asset: DisplayAsset; tenantId: string; condition?: MarketOpsIntradayConditionSnapshot; riskReward?: MarketOpsRiskRewardSummary; onClose: () => void }) {
+  return <div className="fixed inset-0 z-40 flex justify-end bg-slate-950/30" role="presentation" onClick={onClose}>
+    <aside role="dialog" aria-modal="true" aria-label={`Asset detail ${asset.ticker}`} className="flex h-full w-full max-w-2xl flex-col overflow-y-auto border-l border-slate-200 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.25)] dark:border-slate-700 dark:bg-slate-950" onClick={(event) => event.stopPropagation()}>
+      <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-slate-200 bg-white/95 px-5 py-4 backdrop-blur dark:border-slate-700 dark:bg-slate-950/95">
+        <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">Asset detail</p><h2 className="mt-1 text-lg font-semibold text-slate-950 dark:text-slate-50">{asset.display_name || asset.company || asset.ticker} <span className="font-mono text-sm text-slate-500">{asset.ticker}</span></h2><p className="mt-0.5 text-xs text-slate-500">Persisted MarketOps evidence and intelligence</p></div>
+        <button type="button" onClick={onClose} aria-label="Close asset detail" className="rounded-xl border border-slate-200 px-3 py-1.5 text-sm text-slate-600 transition hover:border-slate-300 hover:text-slate-950 dark:border-slate-700 dark:text-slate-300 dark:hover:text-white"><X size={16} /> Close</button>
+      </div>
+      <div className="p-5"><AssetPreviewPanel asset={asset} tenantId={tenantId} condition={condition} riskReward={riskReward} onClose={onClose} /></div>
+    </aside>
+  </div>;
 }
 
 
