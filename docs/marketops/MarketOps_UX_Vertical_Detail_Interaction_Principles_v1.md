@@ -32,6 +32,10 @@ The same table may expose both interaction types. In Value Intelligence, Distres
 
 Asset cards are implemented once and reused across Assets, Review Queue, Strategic Opportunities, Earnings Opportunity Intelligence, and future workbenches. New surfaces should pass the selected symbol to the shared drawer rather than duplicate cards or create a competing asset-detail route.
 
+### Carry asset context into every workflow drawer
+
+Any workflow or analytical drawer that is opened for an asset must identify the asset before presenting workflow evidence. Its sticky header must include the canonical company/display name, ticker, and the latest available Global EOD close and session date when persisted metadata exists. The workflow label and subtitle remain visible alongside that context (for example, “Exhaustive Reversal” and “Reversal evidence and calculation provenance”). A ticker alone is insufficient because analysts can reach the same drawer from multiple queues.
+
 ### Preserve workflow identity
 
 Review Queue, Opportunity Ledger, Strategic Opportunities, and Earnings remain distinct workflows. A shared drawer is an interaction pattern, not a reason to merge their records, APIs, lifecycle semantics, or navigation labels.
