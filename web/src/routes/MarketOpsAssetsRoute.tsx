@@ -485,7 +485,7 @@ function AssetMobileCard({ asset, selected, onSelect, tenantId, quote, condition
   </article>;
 }
 
-function AssetDetailDrawer({ asset, tenantId, condition, riskReward, onClose }: { asset: DisplayAsset; tenantId: string; condition?: MarketOpsIntradayConditionSnapshot; riskReward?: MarketOpsRiskRewardSummary; onClose: () => void }) {
+export function AssetDetailDrawer({ asset, tenantId, condition, riskReward, onClose }: { asset: DisplayAsset; tenantId: string; condition?: MarketOpsIntradayConditionSnapshot; riskReward?: MarketOpsRiskRewardSummary; onClose: () => void }) {
   return <div className="fixed inset-0 z-40 flex justify-end bg-slate-950/30" role="presentation" onClick={onClose}>
     <aside role="dialog" aria-modal="true" aria-label={`Asset detail ${asset.ticker}`} className="flex h-full w-full max-w-2xl flex-col overflow-y-auto border-l border-slate-200 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.25)] dark:border-slate-700 dark:bg-slate-950" onClick={(event) => event.stopPropagation()}>
       <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-slate-200 bg-white/95 px-5 py-4 backdrop-blur dark:border-slate-700 dark:bg-slate-950/95">
