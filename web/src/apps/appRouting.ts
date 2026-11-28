@@ -121,7 +121,6 @@ const MARKETOPS_NAV: NavItem[] = [
   { module: 'watchlists', to: '/marketops/watchlists', label: 'Watchlists' },
   { module: 'state', to: '/marketops/state', label: 'Market State' },
   { module: 'indicator_reel', to: '/marketops/indicator-reel', label: 'Market Intelligence' },
-  { module: 'review', to: '/marketops/review', label: 'Review Queue' },
   { module: 'valuation', to: '/marketops/valuation', label: 'Value & Distressed Opportunity Intelligence', subscriptionFeature: 'value_intelligence' },
   { module: 'eroc', to: '/marketops/eroc', label: 'Exhaustive Reversal', subscriptionFeature: 'distressed_opportunity_intelligence' },
   { module: 'earnings', to: '/marketops/earnings', label: 'Earnings Opportunity Intelligence', subscriptionFeature: 'earnings_opportunity_intelligence' },
