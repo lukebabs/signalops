@@ -727,6 +727,8 @@ export const api = {
     get<MarketOpsAssetAlgorithmObservationsResponse>(
       `/v1/tenants/${encodeURIComponent(tenantId)}/marketops/assets/${encodeURIComponent(symbol)}/algorithm-observations`,
     ),
+  getMarketOpsAlgorithmObservationsSummary: (tenantId: string) =>
+    get<import('../types').MarketOpsAlgorithmObservationsSummary>(`/v1/tenants/${encodeURIComponent(tenantId)}/marketops/algorithm-observations-summary`),
   getMarketOpsRiskRewardSummaries: (
     tenantId: string,
     universeGroup = "all_active",

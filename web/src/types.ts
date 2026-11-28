@@ -2823,6 +2823,7 @@ export type MarketOpsCurrentEODContext = { symbol:string; session_date:string; o
 export type MarketOpsEODRevisionDelta = { session_date:string; field_name:string; initial_value?:number; revised_value?:number; delta_class:"unchanged"|"provider_revision"; materiality:"informational"|"review_required"; initial_observed_at:string; revised_observed_at:string; initial_source_event_id:string; revised_source_event_id:string; initial_source_run_id:string; revised_source_run_id:string; initial_payload_fingerprint:string; revised_payload_fingerprint:string; initial_algorithm_version:string; revised_algorithm_version:string; };
 export type MarketOpsEODRevisionReview = { available:boolean; usage_context:"revision_review"; initial_observation_role:"initial_tenant_local_capture"; revised_observation_role:"global_reobservation"; review_required_count?:number; deltas:MarketOpsEODRevisionDelta[]; };
 export interface MarketOpsAssetAlgorithmObservationsResponse { symbol:string; eod_zscores:MarketOpsEODZScore[]; other_outputs:AlgorithmResult[]; risk_reward?:MarketOpsRiskRewardResponse; current_eod_context?:MarketOpsCurrentEODContext | null; eod_revision_review?:MarketOpsEODRevisionReview; }
+export type MarketOpsAlgorithmObservationsSummary = { asset_count:number; assets_with_corroboration:number; latest_trade_dates:string[] };
 
 
 export type CyberOpsTrafficWindow = "1h" | "24h" | "7d";

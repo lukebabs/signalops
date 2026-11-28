@@ -38,6 +38,91 @@ type marketOpsEODZScoreDTO struct {
 
 func registerMarketOpsAssetAlgorithmObservationRoutes(mux *http.ServeMux, cfg RouterConfig) {
 	repo := cfg.QueryRepository
+	mux.HandleFunc("GET /v1/tenants/{tenant_id}/marketops/algorithm-observations-summary", func(w http.ResponseWriter, r *http.Request) {
+		reader, ok := any(repo).(marketOpsAssetAlgorithmObservationReader)
+		if !ok {
+			writeError(w, http.StatusNotImplemented, "algorithm_observations_unavailable", "algorithm observations are unavailable")
+			return
+		}
+		tenant, ok := requireRequestTenant(w, r, r.PathValue("tenant_id"))
+		if !ok {
+			return
+		}
+		watchlistContext, ok := requireSubscriberWatchlistContext(w, r, cfg, tenant)
+		if !ok {
+			return
+		}
+		active := map[string]struct{}{}
+		if subscriberWatchlistContextEnabled(cfg, tenant) {
+			for ticker := range watchlistContext.Tickers {
+				active[ticker] = struct{}{}
+			}
+		} else {
+			assets, err := reader.ListMarketOpsAssets(r.Context(), tenant, "all_active", true, 500)
+			if err != nil {
+				writeError(w, 500, "query_failed", "failed to list marketops assets")
+				return
+			}
+			for _, asset := range assets {
+				if asset.IsActive {
+					active[strings.ToUpper(asset.Ticker)] = struct{}{}
+				}
+			}
+		}
+		results, err := reader.ListAlgorithmResults(r.Context(), storage.AlgorithmResultFilter{TenantID: tenant, AlgorithmID: zscoreAlgorithmID, Limit: 10000})
+		if err != nil {
+			writeError(w, 500, "query_failed", "failed to list algorithm observations")
+			return
+		}
+		datesSet := map[string]struct{}{}
+		bySymbolDate := map[string]map[string]struct{}{}
+		for _, result := range results {
+			payload := map[string]any{}
+			if json.Unmarshal(result.ResultPayloadJSON, &payload) != nil {
+				continue
+			}
+			symbol := strings.ToUpper(stringAny(payload["symbol"]))
+			if _, wanted := active[symbol]; !wanted {
+				continue
+			}
+			observed, err := time.Parse(time.RFC3339Nano, stringAny(payload["observation_time"]))
+			if err != nil {
+				continue
+			}
+			day := observed.UTC().Format("2006-01-02")
+			datesSet[day] = struct{}{}
+			if bySymbolDate[symbol] == nil {
+				bySymbolDate[symbol] = map[string]struct{}{}
+			}
+			bySymbolDate[symbol][day] = struct{}{}
+		}
+		dates := make([]string, 0, len(datesSet))
+		for day := range datesSet {
+			dates = append(dates, day)
+		}
+		sort.Strings(dates)
+		if len(dates) > 3 {
+			dates = dates[len(dates)-3:]
+		}
+		allowed := map[string]struct{}{}
+		for _, day := range dates {
+			allowed[day] = struct{}{}
+		}
+		count := 0
+		for _, symbolDates := range bySymbolDate {
+			found := false
+			for day := range symbolDates {
+				if _, ok := allowed[day]; ok {
+					found = true
+					break
+				}
+			}
+			if found {
+				count++
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"asset_count": len(active), "assets_with_corroboration": count, "latest_trade_dates": dates})
+	})
 	mux.HandleFunc("GET /v1/tenants/{tenant_id}/marketops/assets/risk-reward", func(w http.ResponseWriter, r *http.Request) {
 		reader, ok := any(repo).(marketOpsAssetAlgorithmObservationReader)
 		if !ok {

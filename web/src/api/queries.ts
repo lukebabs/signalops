@@ -515,6 +515,7 @@ export function useMarketOpsAssets(
 // other MarketOps reads. Performs no ingestion and never calls live-preview.
 export function useMarketOpsQuantitativeSeries(tenantId: string, symbol: string | null, window: string) { return useQuery({ queryKey: queryKeys.marketOpsQuantitativeSeries(tenantId, symbol ?? "", window), queryFn: () => api.getMarketOpsQuantitativeSeries(tenantId, symbol!, window), enabled: !!symbol, staleTime: 60 * 1000 }); }
 export function useMarketOpsAssetAlgorithmObservations(tenantId: string, symbol: string | null) { return useQuery({ queryKey: queryKeys.marketOpsAssetAlgorithmObservations(tenantId, symbol ?? ""), queryFn: () => api.getMarketOpsAssetAlgorithmObservations(tenantId, symbol!), enabled: !!symbol, staleTime: 60 * 1000 }); }
+export function useMarketOpsAlgorithmObservationsSummary(tenantId: string) { return useQuery({ queryKey: ["marketops-algorithm-observations-summary", tenantId], queryFn: () => api.getMarketOpsAlgorithmObservationsSummary(tenantId), staleTime: 60 * 1000 }); }
 export function useMarketOpsRiskRewardSummaries(tenantId: string, universeGroup: string) { return useQuery<MarketOpsRiskRewardSummariesResponse>({ queryKey: queryKeys.marketOpsRiskRewardSummaries(tenantId, universeGroup), queryFn: () => api.getMarketOpsRiskRewardSummaries(tenantId, universeGroup), staleTime: 5 * 60 * 1000, refetchInterval: 15 * 60 * 1000, refetchOnMount: "always" }); }
 
 export function useMarketOpsOptionsCoverage(tenantId: string, symbol: string | null) {
