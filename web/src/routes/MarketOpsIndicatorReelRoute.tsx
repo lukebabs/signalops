@@ -1,12 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/client';
-import { useMarketOpsHypothesisEvaluations, useMarketOpsHypothesesList, useMarketOpsIntradayConditions } from '../api/queries';
+import { useMarketOpsAssets, useMarketOpsHypothesisEvaluations, useMarketOpsHypothesesList, useMarketOpsIntradayConditions } from '../api/queries';
 import { useTenant } from '../auth/session';
 import { MarketOpsWatchlistSelector, useMarketOpsWatchlistContext } from '../components/MarketOpsWatchlistContext';
 import { activeMarketOpsIndicators } from '../lib/marketopsActiveIndicators';
 import { EmptyState, ErrorState, LoadingState } from '../components/States';
+import { AssetDetailDrawer } from './MarketOpsAssetsRoute';
 
 const priority = (tone: string) => tone === 'negative' || tone === 'positive' ? 0 : 1;
 const stamp = (value: string) => new Date(value).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
@@ -49,6 +50,26 @@ function IndicatorCards({ events, selected, onSelect, live }: { events: any[]; s
 }
 
 export function MarketOpsIndicatorReelRoute() {
+  const tenant = useTenant();
+  const [selectedTicker, setSelectedTicker] = useState<string | null>(null);
+  const assets = useMarketOpsAssets({ tenant_id: tenant, universe_group: 'all_active', active_only: true, limit: 1000 });
+  useEffect(() => {
+    const handler = (event: MouseEvent) => {
+      const link = (event.target as HTMLElement).closest('a[href*="/marketops/state"]') as HTMLAnchorElement | null;
+      if (!link) return;
+      const symbol = new URL(link.href).searchParams.get('symbol');
+      if (!symbol) return;
+      event.preventDefault();
+      setSelectedTicker(symbol);
+    };
+    document.addEventListener('click', handler, true);
+    return () => document.removeEventListener('click', handler, true);
+  }, []);
+  const asset = selectedTicker ? (assets.data?.assets ?? []).find((item) => item.ticker.toUpperCase() === selectedTicker.toUpperCase()) : null;
+  return <><MarketOpsIndicatorReelContent />{asset ? <AssetDetailDrawer asset={asset} tenantId={tenant} onClose={() => setSelectedTicker(null)} /> : null}</>;
+}
+
+function MarketOpsIndicatorReelContent() {
   const tenant = useTenant();
   const watchlist = useMarketOpsWatchlistContext();
   const states = useQuery({ queryKey: ['marketops-indicator-reel', tenant], queryFn: () => api.listMarketOpsStates({ tenant_id: tenant, limit: 200 }), staleTime: 60_000, refetchInterval: 60_000 });
