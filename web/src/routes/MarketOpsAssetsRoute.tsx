@@ -545,6 +545,16 @@ function IntradayConditionsCell({ snapshot, loading, error, sharedEOD, pending }
 
 function MarketDataCell({ quote, intraday, sharedEOD, pending }: { quote?: MarketOpsAssetQuote; intraday?: MarketOpsIntradayConditionSnapshot; sharedEOD?: SharedEODContext; pending?: boolean }) {
   if (pending) return <td className="px-3 py-2 text-xs text-amber-800" title="Central coverage is pending; no completed-session close is available.">Coverage pending<div className="text-[10px]">No central close yet</div></td>;
+  const rangePrice = sharedEOD?.close ?? quote?.price;
+  const hasRange = quote?.week52_low != null && quote?.week52_high != null && quote.week52_high > quote.week52_low && rangePrice != null;
+  const rangePosition = hasRange ? Math.max(0, Math.min(100, ((rangePrice! - quote!.week52_low!) / (quote!.week52_high! - quote!.week52_low!)) * 100)) : null;
+  const rangeHelp = hasRange ? `52-week range: low ${quote!.week52_low!.toFixed(2)}, high ${quote!.week52_high!.toFixed(2)}. Current price sits at ${rangePosition!.toFixed(0)}% of that range; nearer the right edge means nearer the 52-week high.` : '';
+  const rangeMarkup = hasRange ? (
+    <span className="mt-1 block w-28 cursor-help" title={rangeHelp}>
+      <span className="relative block h-1 rounded bg-gray-200"><span className="absolute left-0 top-0 h-1 rounded bg-brand-500" style={{ width: `${rangePosition}%` }} /></span>
+      <span className="mt-0.5 flex justify-between text-[9px] text-gray-400"><span>{quote!.week52_low!.toFixed(0)}</span><span>{quote!.week52_high!.toFixed(0)}</span></span>
+    </span>
+  ) : null;
   const intradayPrice = typeof intraday?.source?.price === "number" && Number.isFinite(intraday.source.price) ? intraday.source.price : undefined;
   const intradayChange = typeof intraday?.source?.change_percent === "number" && Number.isFinite(intraday.source.change_percent) ? intraday.source.change_percent : undefined;
   if (intraday && !intraday.stale && intradayPrice != null) {
@@ -552,7 +562,7 @@ function MarketDataCell({ quote, intraday, sharedEOD, pending }: { quote?: Marke
     const negative = intradayChange != null && intradayChange < 0;
     return <td className="px-3 py-2 text-xs" title={`Fresh 15-minute monitor quote from ${intraday.as_of_time}. The completed-session reference remains ${sharedEOD?.sessionDate ?? "the prior close"}.`}><span className={positive ? "inline-flex items-center gap-1 font-medium text-green-700" : negative ? "inline-flex items-center gap-1 font-medium text-red-700" : "inline-flex items-center gap-1 text-gray-700"}>{positive ? <ArrowUp size={14} aria-label="Up" /> : negative ? <ArrowDown size={14} aria-label="Down" /> : null}{intradayPrice.toFixed(2)} · {intradayChange == null ? "—" : `${intradayChange > 0 ? "+" : ""}${intradayChange.toFixed(2)}%`}<span className="rounded bg-green-100 px-1 text-[9px] font-medium text-green-700">15m</span></span></td>;
   }
-  if (sharedEOD) return <td className="px-3 py-2 text-xs text-emerald-800" title={"Verified global completed-session EOD from " + sharedEOD.provider + "; quality " + sharedEOD.qualityState + "."}><div className="font-medium">{sharedEOD.close == null ? "Close unavailable" : sharedEOD.close.toFixed(2)} <span className="rounded bg-emerald-100 px-1 text-[9px] font-medium text-emerald-700">Global EOD</span></div><div className="text-[10px] text-emerald-700">{sharedEOD.sessionDate} · {sharedEOD.provider}</div></td>;
+  if (sharedEOD) return <td className="px-3 py-2 text-xs text-emerald-800" title={"Verified global completed-session EOD from " + sharedEOD.provider + "; quality " + sharedEOD.qualityState + "."}><div className="font-medium">{sharedEOD.close == null ? "Close unavailable" : sharedEOD.close.toFixed(2)} <span className="rounded bg-emerald-100 px-1 text-[9px] font-medium text-emerald-700">Global EOD</span></div>{rangeMarkup}<div className="text-[10px] text-emerald-700">{sharedEOD.sessionDate} · {sharedEOD.provider}</div></td>;
   if (quote?.price == null) {
     return <td className="px-3 py-2 text-xs text-gray-500" title="No delayed intraday aggregate or completed daily close is currently available from the market-data provider.">Unavailable</td>;
   }
@@ -561,9 +571,6 @@ function MarketDataCell({ quote, intraday, sharedEOD, pending }: { quote?: Marke
   const negative = change != null && change < 0;
   const status = quote.market_status === 'extended' ? '15-minute delayed extended session' : quote.market_status === 'regular' ? '15-minute delayed regular session' : 'EOD close';
   const valueHelp = `${status}. ${change == null ? 'Daily change is unavailable.' : `Move versus the prior completed close: ${change > 0 ? '+' : ''}${change.toFixed(2)}%.`} ${quote.timestamp ? `As of ${formatUtc(quote.timestamp)}.` : ''}`;
-  const hasRange = quote.week52_low != null && quote.week52_high != null && quote.week52_high > quote.week52_low;
-  const rangePosition = hasRange ? Math.max(0, Math.min(100, ((quote.price - quote.week52_low!) / (quote.week52_high! - quote.week52_low!)) * 100)) : null;
-  const rangeHelp = hasRange ? `52-week range: low ${quote.week52_low!.toFixed(2)}, high ${quote.week52_high!.toFixed(2)}. Current price sits at ${rangePosition!.toFixed(0)}% of that range; nearer the right edge means nearer the 52-week high.` : '';
   return (
     <td className="px-3 py-2 text-xs">
       <span title={valueHelp} className={positive ? 'inline-flex cursor-help items-center gap-1 font-medium text-green-700' : negative ? 'inline-flex cursor-help items-center gap-1 font-medium text-red-700' : 'inline-flex cursor-help items-center gap-1 text-gray-700'}>
@@ -571,12 +578,7 @@ function MarketDataCell({ quote, intraday, sharedEOD, pending }: { quote?: Marke
         {quote.price.toFixed(2)} · {change == null ? '—' : `${change > 0 ? '+' : ''}${change.toFixed(2)}%`}
         {quote.market_status === 'end_of_day' ? <span className="rounded bg-gray-100 px-1 text-[9px] font-medium text-gray-600">EOD</span> : quote.market_status === 'extended' ? <span className="rounded bg-blue-100 px-1 text-[9px] font-medium text-blue-700">Extended</span> : <span className="rounded bg-green-100 px-1 text-[9px] font-medium text-green-700">Regular</span>}
       </span>
-      {hasRange ? (
-        <span className="mt-1 block w-28 cursor-help" title={rangeHelp}>
-          <span className="relative block h-1 rounded bg-gray-200"><span className="absolute left-0 top-0 h-1 rounded bg-brand-500" style={{ width: `${rangePosition}%` }} /></span>
-          <span className="mt-0.5 flex justify-between text-[9px] text-gray-400"><span>{quote.week52_low!.toFixed(0)}</span><span>{quote.week52_high!.toFixed(0)}</span></span>
-        </span>
-      ) : null}
+      {rangeMarkup}
     </td>
   );
 }
