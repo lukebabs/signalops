@@ -98,7 +98,7 @@ export function MarketOpsOpportunitiesRoute() {
     symbol: symbol.trim().toUpperCase() || undefined,
     direction: (direction || undefined) as MarketOpsOpportunityDirection | undefined,
     horizon: horizon.trim() || undefined,
-    lifecycle_status: (lifecycle || undefined) as MarketOpsOpportunityLifecycle | undefined,
+    lifecycle_status: (lifecycle && lifecycle !== DEFAULT_LIFECYCLE ? lifecycle : undefined) as MarketOpsOpportunityLifecycle | undefined,
     research_only: researchOnly === '' ? undefined : researchOnly === 'true',
     session_start: sessionStart || undefined,
     session_end: sessionEnd || undefined,
