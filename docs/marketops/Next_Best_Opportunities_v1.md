@@ -1,4 +1,4 @@
-# Next Best Opportunities v1
+# Strategic Opportunities v1
 
 ## Purpose
 
@@ -25,7 +25,7 @@ Default selector values are a DOSM poor threshold of `5` and valuation-stretch m
 
 ## UX
 
-The route is `/marketops/next-best-opportunities`, available from MarketOps navigation. Results support sorting by asset, priority, strategic Risk/Reward, and freshness, plus ticker and minimum-score filters. Selecting a row opens a right-side detail drawer with outcome, priority, evidence families, freshness, and the research-only disclaimer.
+The route is `/marketops/next-best-opportunities`, presented as **Strategic Opportunities** in MarketOps navigation. Results support sorting by asset, priority, strategic Risk/Reward, and freshness, plus ticker and minimum-score filters. Selecting a row opens a right-side detail drawer with outcome, priority, evidence families, freshness, and the research-only disclaimer. The tactical `/marketops/opportunities` route is presented as **Review Queue**.
 
 ## Interpretation
 

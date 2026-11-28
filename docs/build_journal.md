@@ -10423,4 +10423,5 @@ Published `ghcr.io/syncratic-inc/signalops-marketops-k8s-job-runner:20261015-wat
 - DOSM selector semantics are now strict: below 5 is poor/distressed, 5 is neutral, and above 5 is good/resilient. Strategic Upside requires poor DOSM plus a technical reversal/recovery signal and independent corroboration; missing evidence is never treated as zero and assets cannot appear on both sides.
 - Frontend build, private GHCR publication, and Kubernetes production rollout were verified. The DOSM semantics follow the strict `<5` poor, `=5` neutral, `>5` good boundary. Latest image tag: `ec213dcf06ba`; commit: `ec213dc`.
 - Confirmed the opportunity dependency contract: algorithms produce opportunity records; opportunity records feed outcome materialization, Syncratic narratives, and matured Signal Assurance evaluation. Dispositions remain workflow metadata and never become algorithm inputs.
+- Renamed the tactical Opportunities workbench to **Review Queue** and the strategic Next Best Opportunities workbench to **Strategic Opportunities** in user-facing navigation and headings. Routes and APIs remain backward-compatible.
 

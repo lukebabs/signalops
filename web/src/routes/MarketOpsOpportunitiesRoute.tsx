@@ -147,13 +147,13 @@ export function MarketOpsOpportunitiesRoute() {
       <div className="flex items-center justify-between gap-2">
         <div>
           <h1 className="flex items-center gap-1 text-lg font-semibold">
-            <Telescope size={18} className="text-brand-700" /> Opportunities
+            <Telescope size={18} className="text-brand-700" /> Review Queue
           </h1>
           <p className="text-xs text-gray-500">
-            Triage queue · {opportunities.length} {lifecycle === 'active' ? 'active ' : ''}opportunit{opportunities.length === 1 ? 'y' : 'ies'} · tenant {TENANT_ID}
+            Tactical triage queue · {opportunities.length} {lifecycle === 'active' ? 'active ' : ''}item{opportunities.length === 1 ? '' : 's'} · tenant {TENANT_ID}
           </p>
           <p className="mt-1 max-w-3xl text-[11px] text-gray-500">
-            Default view shows active opportunities. Expired means a prior active opportunity for the same symbol was superseded by a newer completed-session builder run; select expired or any lifecycle to audit history.
+            Default view shows active review items. Expired means a prior item for the same symbol was superseded by a newer completed-session builder run; select expired or any lifecycle to audit history.
           </p>
         </div>
         <div className="flex items-center gap-1">
