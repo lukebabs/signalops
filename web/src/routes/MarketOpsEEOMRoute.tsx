@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { X } from "lucide-react";
 import { api } from "../api/client";
 import { useTenant } from "../auth/session";
 import { MarketOpsWatchlistSelector } from "../components/MarketOpsWatchlistContext";
@@ -82,7 +82,6 @@ export function MarketOpsEEOMRoute() {
             </thead>
             <tbody className="divide-y divide-gray-100">
               {rows.map((x) => (
-                <Fragment key={x.result_id}>
                   <tr
                     data-testid={`marketops-eeom-row-${x.ticker}`}
                     onClick={() =>
@@ -95,14 +94,9 @@ export function MarketOpsEEOMRoute() {
                     }
                   >
                     <td className="px-3 py-2 font-mono text-xs font-semibold">
-                      <Link
-                        to="/marketops/state"
-                        search={{ symbol: x.ticker }}
-                        onClick={(event) => event.stopPropagation()}
-                        className="text-brand-700 underline"
-                      >
+                      <button type="button" onClick={(event) => { event.stopPropagation(); setSelected(selected === x.result_id ? null : x.result_id); }} className="text-brand-700 underline">
                         {x.ticker}
-                      </Link>
+                      </button>
                     </td>
                     <td className="px-3 py-2 text-xs">
                       {x.earnings_date}
@@ -125,28 +119,24 @@ export function MarketOpsEEOMRoute() {
                       {String(x.evidence_quality)}
                     </td>
                   </tr>
-                  {selected === x.result_id ? (
-                    <tr key={x.result_id + "-detail"} className="bg-brand-50">
-                      <td colSpan={6} className="p-3">
-                        <div className="space-y-3">
-                          <EEOMSelectedSignals row={x} />
-                          <EEOMEvolutionHistory
-                            rows={historyRows}
-                            loading={historyQ.isFetching}
-                            error={historyQ.isError ? historyQ.error : null}
-                          />
-                        </div>
-                      </td>
-                    </tr>
-                  ) : null}
-                </Fragment>
+                
               ))}
             </tbody>
           </table>
         </div>
       )}
+      {selectedRow ? <EEOMDetailDrawer row={selectedRow} historyRows={historyRows} loading={historyQ.isFetching} error={historyQ.isError ? historyQ.error : null} onClose={() => setSelected(null)} /> : null}
     </div>
   );
+}
+
+function EEOMDetailDrawer({ row, historyRows, loading, error, onClose }: { row: any; historyRows: any[]; loading: boolean; error: unknown; onClose: () => void }) {
+  return <div className="fixed inset-0 z-40 flex justify-end bg-slate-950/30" role="presentation" onClick={onClose}>
+    <aside role="dialog" aria-modal="true" aria-label={`EEOM detail ${row.ticker}`} className="flex h-full w-full max-w-2xl flex-col overflow-y-auto border-l border-slate-200 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.25)] dark:border-slate-700 dark:bg-slate-950" onClick={(event) => event.stopPropagation()}>
+      <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-slate-200 bg-white/95 px-5 py-4 backdrop-blur dark:border-slate-700 dark:bg-slate-950/95"><div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">Earnings Opportunity Intelligence</p><h2 className="mt-1 text-lg font-semibold text-slate-950 dark:text-slate-50">{row.ticker}</h2><p className="mt-0.5 text-xs text-slate-500">Persisted earnings setup evidence and evolution</p></div><button type="button" onClick={onClose} aria-label="Close EEOM detail" title="Close EEOM detail" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"><X size={15} /> Close</button></div>
+      <div className="space-y-3 p-5"><div className="rounded border border-brand-200 bg-brand-50 p-3 dark:border-brand-800 dark:bg-brand-950/30"><div className="flex flex-wrap items-center gap-3"><span className="font-mono text-base font-semibold">{row.ticker}</span><span className="font-semibold">{Number(row.score).toFixed(1)} / 10</span><span className="capitalize text-xs">{String(row.posture).replace(/_/g, " ")}</span><span className="capitalize text-xs">{String(row.classification).replace(/_/g, " ")}</span></div><div className="mt-2 text-xs text-gray-700 dark:text-gray-300">Earnings {row.earnings_date} · evidence {row.evidence_quality}</div></div><EEOMSelectedSignals row={row} /><EEOMEvolutionHistory rows={historyRows} loading={loading} error={error} /></div>
+    </aside>
+  </div>;
 }
 
 function EEOMEvolutionHistory({
