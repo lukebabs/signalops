@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router';
 import {
   Activity,
@@ -25,6 +25,8 @@ import {
   Telescope,
   LineChart,
   LockKeyhole,
+  Menu,
+  X,
   type LucideIcon,
 } from 'lucide-react';
 import { HealthIndicator } from './HealthIndicator';
@@ -64,6 +66,7 @@ const MODULE_ICONS: Record<string, LucideIcon> = {
   valuation: LineChart,
   syncratic: Sparkles,
   opportunities: Telescope,
+  next_best_opportunities: Telescope,
   market_state: LineChart,
   hypotheses: Lightbulb,
   indicator_reel: Radar,
@@ -84,6 +87,25 @@ export function DashboardShell() {
   const location = useLocation();
   const isLanding = location.pathname === "/";
   const navigate = useNavigate();
+  const visibleNav = useMemo(
+    () => nav.filter((item) => item.module !== 'tools' || marketOpsToolsAllowed),
+    [nav, marketOpsToolsAllowed],
+  );
+  const groups = useMemo(
+    () => Array.from(new Set(visibleNav.map((item) => item.group))),
+    [visibleNav],
+  );
+  const routeGroup = visibleNav.find((item) => item.to === location.pathname)?.group;
+  const [selectedGroup, setSelectedGroup] = useState(routeGroup ?? groups[0] ?? '');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (routeGroup) setSelectedGroup(routeGroup);
+  }, [routeGroup]);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [location.pathname]);
 
   function selectApp(appId: string) {
     const profile = profiles.find((p: AppProfile) => p.app_id === appId);
@@ -147,22 +169,70 @@ export function DashboardShell() {
           )}
         </div>
       </header>
-      {!isLanding && <nav className="flex flex-wrap gap-1 border-b border-gray-200 bg-white px-2">
-        {nav.filter((item) => item.module !== 'tools' || marketOpsToolsAllowed).map((item) => {
-          const Icon = MODULE_ICONS[item.module] ?? Activity;
-          const locked = !allows(item.subscriptionFeature);
-          if (locked) return (
-            <span key={item.to} title="Requires an included MarketOps subscription" className={` cursor-not-allowed text-gray-400`} aria-disabled="true">
-              <LockKeyhole size={14} /> {item.label}
-            </span>
-          );
-          return (
-            <Link key={item.to} to={item.to} className={navItem} activeProps={{ className: navItemActive }}>
-              <Icon size={14} /> {item.label}
-            </Link>
-          );
-        })}
-      </nav>}
+      {!isLanding && groups.length > 0 && <>
+        <div className="flex items-center border-b border-gray-200 bg-white px-2 dark:border-gray-700 dark:bg-gray-900">
+          <button
+            type="button"
+            className="mr-2 inline-flex items-center gap-1 rounded px-2 py-2 text-sm text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800 md:hidden"
+            aria-label="Open navigation"
+            aria-expanded={mobileMenuOpen}
+            onClick={() => setMobileMenuOpen(true)}
+          >
+            <Menu size={17} /> Menu
+          </button>
+          <div className="hidden min-w-0 flex-1 gap-1 overflow-x-auto md:flex">
+            {groups.map((group) => (
+              <button
+                key={group}
+                type="button"
+                onClick={() => setSelectedGroup(group)}
+                className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm ${selectedGroup === group ? 'border-brand-500 font-semibold text-brand-700' : 'border-transparent text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800'}`}
+                aria-current={selectedGroup === group ? 'page' : undefined}
+              >
+                {group}
+              </button>
+            ))}
+          </div>
+        </div>
+        <nav aria-label={`${selectedGroup} navigation`} className="hidden flex-wrap gap-1 border-b border-gray-200 bg-gray-50 px-2 py-1 dark:border-gray-700 dark:bg-gray-950 md:flex">
+          {visibleNav.filter((item) => item.group === selectedGroup).map((item) => {
+            const Icon = MODULE_ICONS[item.module] ?? Activity;
+            const locked = !allows(item.subscriptionFeature);
+            if (locked) return (
+              <span key={item.to} title="Requires an included MarketOps subscription" className="inline-flex cursor-not-allowed items-center gap-1 px-3 py-2 text-sm text-gray-400" aria-disabled="true">
+                <LockKeyhole size={14} /> {item.label}
+              </span>
+            );
+            return (
+              <Link key={item.to} to={item.to} className={navItem} activeProps={{ className: navItemActive }}>
+                <Icon size={14} /> {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+        {mobileMenuOpen && <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
+          <button type="button" className="absolute inset-0 h-full w-full bg-black/40" aria-label="Close navigation" onClick={() => setMobileMenuOpen(false)} />
+          <aside className="relative h-full w-80 max-w-[85vw] overflow-y-auto bg-white p-4 shadow-xl dark:bg-gray-900">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Navigation</h2>
+              <button type="button" className="rounded p-1 text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800" aria-label="Close navigation" onClick={() => setMobileMenuOpen(false)}><X size={18} /></button>
+            </div>
+            <div className="space-y-4">
+              {groups.map((group) => <section key={group}>
+                <h3 className="mb-1 px-2 text-[11px] font-semibold uppercase tracking-wide text-gray-500">{group}</h3>
+                <div className="space-y-1">
+                  {visibleNav.filter((item) => item.group === group).map((item) => {
+                    const Icon = MODULE_ICONS[item.module] ?? Activity;
+                    const locked = !allows(item.subscriptionFeature);
+                    if (locked) return <span key={item.to} className="inline-flex w-full items-center gap-2 rounded px-2 py-2 text-sm text-gray-400" aria-disabled="true"><LockKeyhole size={14} /> {item.label}</span>;
+                    return <Link key={item.to} to={item.to} className="inline-flex w-full items-center gap-2 rounded px-2 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800" activeProps={{ className: 'bg-brand-50 font-semibold text-brand-700 dark:bg-brand-950/40 dark:text-brand-200' }}><Icon size={15} /> {item.label}</Link>;
+                  })}
+                </div>
+              </section>)}
+            </div>
+          </aside>
+        </div>}
+      </>}
       <main className="p-4">
         <Suspense
           fallback={<div className="p-4 text-sm text-gray-500">Loading view…</div>}

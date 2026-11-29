@@ -80,6 +80,7 @@ export interface NavItem {
   module: string;
   to: AppRoutePath;
   label: string;
+  group: string;
   subscriptionFeature?: SubscriberSubscriptionFeature;
 }
 
@@ -111,35 +112,39 @@ export function defaultRouteForApp(profile: AppProfile): AppRoutePath {
 }
 
 const CONSOLE_NAV: NavItem[] = [
-  { module: 'dashboard', to: '/admin/dashboard', label: 'Dashboard' }, { module: 'runs', to: '/admin/runs', label: 'Runs' }, { module: 'raw_events', to: '/admin/raw-events', label: 'Raw Events' }, { module: 'normalized', to: '/admin/normalized-events', label: 'Normalized' }, { module: 'idempotency', to: '/admin/idempotency', label: 'Idempotency' }, { module: 'sources', to: '/admin/sources', label: 'Sources' }, { module: 'pipelines', to: '/admin/pipelines', label: 'Pipelines' }, { module: 'rules', to: '/admin/rules', label: 'Rules' }, { module: 'replay', to: '/admin/replay', label: 'Replay' }, { module: 'signals', to: '/admin/signals', label: 'Signals' }, { module: 'alerts', to: '/admin/alerts', label: 'Alerts' }, { module: 'insights', to: '/admin/insights', label: 'Insights' }, { module: 'algorithms', to: '/admin/algorithms', label: 'Algorithms' }, { module: 'access', to: '/admin/access', label: 'Access' }, { module: 'storage', to: '/admin/storage', label: 'Storage' }, { module: 'health', to: '/admin/system', label: 'System' }, { module: 'subscriptions', to: '/admin/subscriptions', label: 'Subscriptions' }, { module: 'orchestration', to: '/admin/orchestration', label: 'Orchestration' },
+  { module: 'dashboard', to: '/admin/dashboard', label: 'Dashboard', group: 'Operations' }, { module: 'runs', to: '/admin/runs', label: 'Runs', group: 'Operations' }, { module: 'pipelines', to: '/admin/pipelines', label: 'Pipelines', group: 'Operations' }, { module: 'signals', to: '/admin/signals', label: 'Signals', group: 'Operations' }, { module: 'alerts', to: '/admin/alerts', label: 'Alerts', group: 'Operations' },
+  { module: 'raw_events', to: '/admin/raw-events', label: 'Raw Events', group: 'Data' }, { module: 'normalized', to: '/admin/normalized-events', label: 'Normalized', group: 'Data' }, { module: 'sources', to: '/admin/sources', label: 'Sources', group: 'Data' }, { module: 'storage', to: '/admin/storage', label: 'Storage', group: 'Data' }, { module: 'idempotency', to: '/admin/idempotency', label: 'Idempotency', group: 'Data' },
+  { module: 'access', to: '/admin/access', label: 'Access', group: 'Governance' }, { module: 'subscriptions', to: '/admin/subscriptions', label: 'Subscriptions', group: 'Governance' },
+  { module: 'orchestration', to: '/admin/orchestration', label: 'Orchestration', group: 'Orchestration' },
+  { module: 'algorithms', to: '/admin/algorithms', label: 'Algorithms', group: 'System' }, { module: 'insights', to: '/admin/insights', label: 'Insights', group: 'System' }, { module: 'rules', to: '/admin/rules', label: 'Rules', group: 'System' }, { module: 'replay', to: '/admin/replay', label: 'Replay', group: 'System' }, { module: 'health', to: '/admin/system', label: 'System', group: 'System' },
 ];
 
 const MARKETOPS_NAV: NavItem[] = [
-  { module: 'dashboard', to: '/marketops/dashboard', label: 'Dashboard' },
-  { module: 'profile', to: '/marketops/profile', label: 'Profile' },
-  { module: 'symbols', to: '/marketops/assets', label: 'Assets' },
-  { module: 'watchlists', to: '/marketops/watchlists', label: 'Watchlists' },
-  { module: 'state', to: '/marketops/state', label: 'Market State' },
-  { module: 'indicator_reel', to: '/marketops/indicator-reel', label: 'Market Intelligence' },
-  { module: 'review', to: '/marketops/review', label: 'Review Queue' },
-  { module: 'valuation', to: '/marketops/valuation', label: 'Value & Distressed Opportunity Intelligence', subscriptionFeature: 'value_intelligence' },
-  { module: 'eroc', to: '/marketops/eroc', label: 'Exhaustive Reversal', subscriptionFeature: 'distressed_opportunity_intelligence' },
-  { module: 'earnings', to: '/marketops/earnings', label: 'Earnings Opportunity Intelligence', subscriptionFeature: 'earnings_opportunity_intelligence' },
-  { module: 'opportunities', to: '/marketops/opportunities', label: 'Opportunity Ledger' },
-  { module: 'next_best_opportunities', to: '/marketops/next-best-opportunities', label: 'Strategic Opportunities' },
-  { module: 'sectors', to: '/marketops/sectors', label: 'Sector Rotation Intelligence' },
-  { module: 'syncratic', to: '/marketops/syncratic', label: 'Syncratic Intelligence' },
-  { module: 'settings', to: '/marketops/settings', label: 'Settings' },
-  { module: 'tools', to: '/marketops/tools', label: 'Tools' },
+  { module: 'dashboard', to: '/marketops/dashboard', label: 'Dashboard', group: 'Overview' },
+  { module: 'profile', to: '/marketops/profile', label: 'Profile', group: 'Overview' },
+  { module: 'indicator_reel', to: '/marketops/indicator-reel', label: 'Market Intelligence', group: 'Discover' },
+  { module: 'symbols', to: '/marketops/assets', label: 'Assets', group: 'Discover' },
+  { module: 'watchlists', to: '/marketops/watchlists', label: 'Watchlists', group: 'Discover' },
+  { module: 'review', to: '/marketops/review', label: 'Review Queue', group: 'Analyze' },
+  { module: 'state', to: '/marketops/state', label: 'Market State', group: 'Analyze' },
+  { module: 'valuation', to: '/marketops/valuation', label: 'Value & Distressed Opportunity Intelligence', group: 'Analyze', subscriptionFeature: 'value_intelligence' },
+  { module: 'eroc', to: '/marketops/eroc', label: 'Exhaustive Reversal', group: 'Analyze', subscriptionFeature: 'distressed_opportunity_intelligence' },
+  { module: 'earnings', to: '/marketops/earnings', label: 'Earnings Opportunity Intelligence', group: 'Analyze', subscriptionFeature: 'earnings_opportunity_intelligence' },
+  { module: 'sectors', to: '/marketops/sectors', label: 'Sector Rotation Intelligence', group: 'Analyze' },
+  { module: 'opportunities', to: '/marketops/opportunities', label: 'Opportunities', group: 'Opportunities' },
+  { module: 'next_best_opportunities', to: '/marketops/next-best-opportunities', label: 'Strategic Opportunities', group: 'Opportunities' },
+  { module: 'syncratic', to: '/marketops/syncratic', label: 'Syncratic Intelligence', group: 'Opportunities' },
+  { module: 'tools', to: '/marketops/tools', label: 'Tools', group: 'Tools' },
+  { module: 'settings', to: '/marketops/settings', label: 'Settings', group: 'Settings' },
 ];
 
 const CYBEROPS_NAV: NavItem[] = [
-  { module: "dashboard", to: "/cyberops/dashboard", label: "Dashboard" },
-  { module: "anomalies", to: "/cyberops/anomalies", label: "Anomalies" },
-  { module: "insights", to: "/cyberops/insights", label: "Insights" },
-  { module: "signals", to: "/cyberops/signals", label: "Signals" },
-  { module: "alerts", to: "/cyberops/alerts", label: "Alerts" },
-  { module: "settings", to: "/cyberops/settings", label: "Settings" },
+  { module: "dashboard", to: "/cyberops/dashboard", label: "Dashboard", group: "Overview" },
+  { module: "anomalies", to: "/cyberops/anomalies", label: "Anomalies", group: "Investigate" },
+  { module: "insights", to: "/cyberops/insights", label: "Insights", group: "Investigate" },
+  { module: "signals", to: "/cyberops/signals", label: "Signals", group: "Investigate" },
+  { module: "alerts", to: "/cyberops/alerts", label: "Alerts", group: "Investigate" },
+  { module: "settings", to: "/cyberops/settings", label: "Settings", group: "Settings" },
 ];
 
 // Nav is an explicit per-app route set matching the G067 Required Outcome +
