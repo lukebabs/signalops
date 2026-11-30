@@ -47,6 +47,11 @@ must not be treated as a second production scheduler or source of truth.
   schedule, records dependency watermarks, and exposes read-only observability
   through the Admin workbench. Equivalent MarketOps CronJobs remain suspended
   to prevent duplicate execution.
+- The deployment-agent `scheduler-status` command reports this
+  Dagster/Kubernetes authority and no longer inspects retired host systemd
+  timers. Legacy systemd preflight, timer enable/disable, and post-close reset
+  actions are not part of the production control surface; standalone storage
+  and retention monitors are the only remaining host-level services.
 - **Secrets and images:** OpenBao injects runtime credentials; private GHCR
   supplies immutable application and worker images. Neither secrets nor
   mutable runtime files belong in Git.
