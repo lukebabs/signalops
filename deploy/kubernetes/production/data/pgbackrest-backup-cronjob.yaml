@@ -1,0 +1,77 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: signalops-pgbackrest-backup
+  namespace: signalops-data
+  labels:
+    app.kubernetes.io/name: signalops-pgbackrest-backup
+    app.kubernetes.io/component: backup
+    app.kubernetes.io/part-of: signalops
+    signalops.syncratic.io/plane: data
+    signalops.syncratic.io/stage: production
+spec:
+  schedule: "45 2 * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 1800
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 7200
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: signalops-pgbackrest-backup
+            app.kubernetes.io/component: backup
+            app.kubernetes.io/part-of: signalops
+            signalops.syncratic.io/plane: data
+            signalops.syncratic.io/stage: production
+          annotations:
+            vault.hashicorp.com/agent-inject: "true"
+            vault.hashicorp.com/agent-pre-populate-only: "true"
+            vault.hashicorp.com/role: "signalops-data"
+            vault.hashicorp.com/service: "https://openbao.openbao.svc:8200"
+            vault.hashicorp.com/tls-secret: "signalops-openbao-ca"
+            vault.hashicorp.com/ca-cert: "/vault/tls/ca.crt"
+            vault.hashicorp.com/agent-inject-secret-pgbackrest-runtime.env: "signalops/data/k8s/data/pgbackrest-runtime-production"
+            vault.hashicorp.com/agent-inject-template-pgbackrest-runtime.env: |
+              {{- with secret "signalops/data/k8s/data/pgbackrest-runtime-production" -}}
+              export SIGNALOPS_PGBACKREST_S3_BUCKET='{{ or .Data.data.SIGNALOPS_PGBACKREST_S3_BUCKET .Data.data.SIGNALOPS_BACKUP_BUCKET }}'
+              export SIGNALOPS_PGBACKREST_S3_REGION='{{ or .Data.data.SIGNALOPS_PGBACKREST_S3_REGION "us-east-1" }}'
+              export SIGNALOPS_PGBACKREST_S3_ENDPOINT='{{ or .Data.data.SIGNALOPS_PGBACKREST_S3_ENDPOINT "s3.amazonaws.com" }}'
+              export SIGNALOPS_PGBACKREST_S3_ACCESS_KEY_ID='{{ or .Data.data.SIGNALOPS_PGBACKREST_S3_ACCESS_KEY_ID .Data.data.PGBACKREST_REPO1_S3_KEY }}'
+              export SIGNALOPS_PGBACKREST_S3_SECRET_ACCESS_KEY='{{ or .Data.data.SIGNALOPS_PGBACKREST_S3_SECRET_ACCESS_KEY .Data.data.PGBACKREST_REPO1_S3_KEY_SECRET }}'
+              export SIGNALOPS_PGBACKREST_S3_SESSION_TOKEN='{{ or .Data.data.SIGNALOPS_PGBACKREST_S3_SESSION_TOKEN .Data.data.PGBACKREST_REPO1_S3_TOKEN }}'
+              export SIGNALOPS_PGBACKREST_CIPHER_PASS='{{ or .Data.data.SIGNALOPS_PGBACKREST_CIPHER_PASS .Data.data.PGBACKREST_REPO1_CIPHER_PASS }}'
+              {{- end }}
+        spec:
+          serviceAccountName: signalops-backup-restore
+          restartPolicy: Never
+          containers:
+            - name: backup
+              image: registry.k8s.io/kubectl:v1.31.4
+              imagePullPolicy: IfNotPresent
+              command: ["/bin/sh", "-ec"]
+              args:
+                - |
+                  test -s /vault/secrets/pgbackrest-runtime.env
+                  . /vault/secrets/pgbackrest-runtime.env
+                  exec /opt/signalops/run_k8s_pgbackrest_backup.sh
+              volumeMounts:
+                - name: signalops-backup-script
+                  mountPath: /opt/signalops/run_k8s_pgbackrest_backup.sh
+                  subPath: run_k8s_pgbackrest_backup.sh
+                  readOnly: true
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+          volumes:
+            - name: signalops-backup-script
+              configMap:
+                name: signalops-pgbackrest-backup-script
+                defaultMode: 0755
