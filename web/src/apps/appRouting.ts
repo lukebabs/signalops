@@ -134,7 +134,7 @@ const MARKETOPS_NAV: NavItem[] = [
   { module: 'opportunities', to: '/marketops/opportunities', label: 'Opportunities', group: 'Opportunities' },
   { module: 'next_best_opportunities', to: '/marketops/next-best-opportunities', label: 'Strategic Opportunities', group: 'Opportunities' },
   { module: 'syncratic', to: '/marketops/syncratic', label: 'Syncratic Intelligence', group: 'Opportunities' },
-  { module: 'tools', to: '/marketops/tools', label: 'Tools', group: 'Tools' },
+  { module: 'tools', to: '/marketops/tools', label: 'Tools', group: 'Settings' },
   { module: 'settings', to: '/marketops/settings', label: 'Settings', group: 'Settings' },
 ];
 
