@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+OPENBAO_NAMESPACE="${OPENBAO_NAMESPACE:-openbao}"
+OPENBAO_POD="${OPENBAO_POD:-openbao-0}"
+OPENBAO_ADDR="${OPENBAO_ADDR:-https://openbao.openbao.svc:8200}"
+OPENBAO_KV_MOUNT="${OPENBAO_KV_MOUNT:-signalops}"
+BACKUP_ROLE="${OPENBAO_BACKUP_ROLE:-signalops-pgbackrest-backup}"
+BACKUP_POLICY="${OPENBAO_BACKUP_POLICY:-signalops-pgbackrest-backup}"
+DATA_NAMESPACE="${DATA_NAMESPACE:-signalops-data}"
+BACKUP_SERVICE_ACCOUNT="${BACKUP_SERVICE_ACCOUNT:-signalops-backup-restore}"
+BACKUP_SECRET_PATH="${BACKUP_SECRET_PATH:-k8s/data/pgbackrest-runtime-production}"
+RUNTIME_ENV_FILE="${1:-${SIGNALOPS_K8S_PGBACKREST_RUNTIME_ENV_FILE:-/etc/signalops/openbao-signalops-pgbackrest-production-runtime.env}}"
+fail() { printf 'openbao_signalops_pgbackrest_backup_failed: %s\n' "$1" >&2; exit 1; }
+command -v kubectl >/dev/null 2>&1 || fail "kubectl is required"
+[[ -r "$RUNTIME_ENV_FILE" ]] || fail "runtime env file is missing or unreadable: $RUNTIME_ENV_FILE"
+set -a
+# shellcheck disable=SC1090
+source "$RUNTIME_ENV_FILE"
+set +a
+admin_token="${OPENBAO_ADMIN_TOKEN:-${BAO_TOKEN:-${VAULT_TOKEN:-}}}"
+[[ -n "$admin_token" ]] || fail "runtime env file must provide OPENBAO_ADMIN_TOKEN"
+kubectl get pod "$OPENBAO_POD" -n "$OPENBAO_NAMESPACE" >/dev/null || fail "OpenBao pod not found"
+kubectl get serviceaccount "$BACKUP_SERVICE_ACCOUNT" -n "$DATA_NAMESPACE" >/dev/null || fail "backup service account missing"
+backup_jwt="$(kubectl create token "$BACKUP_SERVICE_ACCOUNT" -n "$DATA_NAMESPACE" --duration=10m)"
+[[ -n "$backup_jwt" ]] || fail "failed to create backup service-account token"
+policy_payload="$(mktemp)"
+trap 'rm -f "$policy_payload"' EXIT
+cat >"$policy_payload" <<EOF
+set -eu
+export BAO_ADDR=$(printf '%q' "$OPENBAO_ADDR")
+export BAO_TOKEN=$(printf '%q' "$admin_token")
+cat <<'POLICY' | bao policy write $(printf '%q' "$BACKUP_POLICY") -
+path "${OPENBAO_KV_MOUNT}/data/${BACKUP_SECRET_PATH#*/}" {
+  capabilities = ["read"]
+}
+POLICY
+bao write auth/kubernetes/role/${BACKUP_ROLE} bound_service_account_names=${BACKUP_SERVICE_ACCOUNT} bound_service_account_namespaces=${DATA_NAMESPACE} token_policies=${BACKUP_POLICY} token_ttl=1h token_max_ttl=2h >/dev/null
+unset BAO_TOKEN
+backup_token="$(bao write -field=token auth/kubernetes/login role=${BACKUP_ROLE} jwt=${backup_jwt})"
+BAO_TOKEN="$backup_token" bao kv get ${OPENBAO_KV_MOUNT}/${BACKUP_SECRET_PATH#*/} >/dev/null
+EOF
+kubectl exec -i -n "$OPENBAO_NAMESPACE" "$OPENBAO_POD" -- sh <"$policy_payload" >/dev/null
+printf 'openbao_signalops_pgbackrest_backup_verified\n'
+printf 'role=%s\npolicy=%s\nservice_account=%s\nsecret_path=%s/%s\n' "$BACKUP_ROLE" "$BACKUP_POLICY" "$BACKUP_SERVICE_ACCOUNT" "$OPENBAO_KV_MOUNT" "$BACKUP_SECRET_PATH"

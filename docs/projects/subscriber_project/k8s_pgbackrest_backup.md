@@ -10,11 +10,17 @@ automatic retry. It runs pgBackRest inside each live production database pod:
 - marketops-temporal (dedicated MarketOps temporal store)
 
 The backup pod has only pods get/list and pods/exec create/get in signalops-data.
+Its OpenBao role is signalops-pgbackrest-backup, separate from the database
+signalops-data role, and is limited to the pgBackRest runtime secret path.
 It receives the repository endpoint, short-lived S3 credentials, and AES-256
 cipher pass through OpenBao. No credentials are committed, logged, or placed in
 a Kubernetes Secret. The expected OpenBao KV path is:
 
 signalops/data/k8s/data/pgbackrest-runtime-production
+
+Provision or reconcile that role with:
+
+    sudo ./scripts/provision_openbao_signalops_pgbackrest_backup.sh /etc/signalops/openbao-signalops-pgbackrest-production-runtime
 
 The path must expose either the SIGNALOPS_PGBACKREST_* names rendered by the
 CronJob or the equivalent PGBACKREST_REPO1_* aliases. The job fails closed when

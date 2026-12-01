@@ -30,7 +30,7 @@ spec:
           annotations:
             vault.hashicorp.com/agent-inject: "true"
             vault.hashicorp.com/agent-pre-populate-only: "true"
-            vault.hashicorp.com/role: "signalops-data"
+            vault.hashicorp.com/role: "signalops-pgbackrest-backup"
             vault.hashicorp.com/service: "https://openbao.openbao.svc:8200"
             vault.hashicorp.com/tls-secret: "signalops-openbao-ca"
             vault.hashicorp.com/ca-cert: "/vault/tls/ca.crt"
