@@ -20,7 +20,7 @@ else
     /etc/signalops/openbao-signalops-pgbackrest-production-runtime \
     /etc/signalops/pgbackrest-source.env \
     "${SIGNALOPS_REPOSITORY_DIR:-}/.env"; do
-    if [[ -r "$candidate" ]]; then
+    if [[ -r "$candidate" ]] && grep -Eiq '^[[:space:]]*(OPENBAO_ADMIN_TOKEN|OPENBAO_TOKEN|BAO_TOKEN|VAULT_TOKEN|openbao_admin_token|openbao_token)[[:space:]]*=' "$candidate"; then
       RUNTIME_ENV_FILE="$candidate"
       break
     fi
