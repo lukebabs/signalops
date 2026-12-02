@@ -42,22 +42,18 @@ backup_jwt="$(kubectl create token "$BACKUP_SERVICE_ACCOUNT" -n "$DATA_NAMESPACE
 [[ -n "$backup_jwt" ]] || fail "failed to create backup service-account token"
 policy_payload="$(mktemp)"
 trap 'rm -f "$policy_payload"' EXIT
-cat >"$policy_payload" <<EOF
-set -eu
-command -v openbao >/dev/null 2>&1 || { echo 'openbao CLI is required' >&2; exit 1; }
-export BAO_ADDR=$(printf '%q' "$OPENBAO_ADDR")
-export BAO_TOKEN=$(printf '%q' "$admin_token")
-cat <<'POLICY' | openbao policy write $(printf '%q' "$BACKUP_POLICY") -
-path "${OPENBAO_KV_MOUNT}/data/${BACKUP_SECRET_PATH}" {
-  capabilities = ["read"]
-}
-POLICY
-openbao write auth/kubernetes/role/${BACKUP_ROLE} bound_service_account_names=${BACKUP_SERVICE_ACCOUNT} bound_service_account_namespaces=${DATA_NAMESPACE} token_policies=${BACKUP_POLICY} token_ttl=1h token_max_ttl=2h >/dev/null
-unset BAO_TOKEN
-backup_token="$(openbao write -field=token auth/kubernetes/login role=${BACKUP_ROLE} jwt=${backup_jwt})"
-[[ -n "$backup_token" ]] || { echo 'OpenBao Kubernetes login returned no token' >&2; exit 1; }
-BAO_TOKEN="$backup_token" openbao kv get ${OPENBAO_KV_MOUNT}/${BACKUP_SECRET_PATH} >/dev/null
-EOF
+{
+  printf '%s\n' 'set -eu'
+  printf '%s\n' "command -v openbao >/dev/null 2>&1 || { echo 'openbao CLI is required' >&2; exit 1; }"
+  printf 'export BAO_ADDR=%q\n' "$OPENBAO_ADDR"
+  printf 'export BAO_TOKEN=%q\n' "$admin_token"
+  printf 'printf '\''path "%s" {\\n  capabilities = ["read"]\\n}\\n'\'' %q | openbao policy write %q -\n' "${OPENBAO_KV_MOUNT}/data/${BACKUP_SECRET_PATH}" "$BACKUP_POLICY"
+  printf 'openbao write auth/kubernetes/role/%q bound_service_account_names=%q bound_service_account_namespaces=%q token_policies=%q token_ttl=1h token_max_ttl=2h >/dev/null\n' "$BACKUP_ROLE" "$BACKUP_SERVICE_ACCOUNT" "$DATA_NAMESPACE" "$BACKUP_POLICY"
+  printf '%s\n' 'unset BAO_TOKEN'
+  printf 'backup_token="$(openbao write -field=token auth/kubernetes/login role=%q jwt=%q)"\n' "$BACKUP_ROLE" "$backup_jwt"
+  printf '%s\n' '[[ -n "$backup_token" ]] || { echo "OpenBao Kubernetes login returned no token" >&2; exit 1; }'
+  printf 'BAO_TOKEN="$backup_token" openbao kv get %q >/dev/null\n' "${OPENBAO_KV_MOUNT}/${BACKUP_SECRET_PATH}"
+} >"$policy_payload"
 kubectl exec -i -n "$OPENBAO_NAMESPACE" "$OPENBAO_POD" -- sh <"$policy_payload" >/dev/null
 printf 'openbao_signalops_pgbackrest_backup_verified\n'
 printf 'role=%s\npolicy=%s\nservice_account=%s\nsecret_path=%s/%s\n' "$BACKUP_ROLE" "$BACKUP_POLICY" "$BACKUP_SERVICE_ACCOUNT" "$OPENBAO_KV_MOUNT" "$BACKUP_SECRET_PATH"
