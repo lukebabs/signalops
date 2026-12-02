@@ -30,14 +30,14 @@ set -eu
 export BAO_ADDR=$(printf '%q' "$OPENBAO_ADDR")
 export BAO_TOKEN=$(printf '%q' "$admin_token")
 cat <<'POLICY' | bao policy write $(printf '%q' "$BACKUP_POLICY") -
-path "${OPENBAO_KV_MOUNT}/data/${BACKUP_SECRET_PATH#*/}" {
+path "${OPENBAO_KV_MOUNT}/data/${BACKUP_SECRET_PATH}" {
   capabilities = ["read"]
 }
 POLICY
 bao write auth/kubernetes/role/${BACKUP_ROLE} bound_service_account_names=${BACKUP_SERVICE_ACCOUNT} bound_service_account_namespaces=${DATA_NAMESPACE} token_policies=${BACKUP_POLICY} token_ttl=1h token_max_ttl=2h >/dev/null
 unset BAO_TOKEN
 backup_token="$(bao write -field=token auth/kubernetes/login role=${BACKUP_ROLE} jwt=${backup_jwt})"
-BAO_TOKEN="$backup_token" bao kv get ${OPENBAO_KV_MOUNT}/${BACKUP_SECRET_PATH#*/} >/dev/null
+BAO_TOKEN="$backup_token" bao kv get ${OPENBAO_KV_MOUNT}/${BACKUP_SECRET_PATH} >/dev/null
 EOF
 kubectl exec -i -n "$OPENBAO_NAMESPACE" "$OPENBAO_POD" -- sh <"$policy_payload" >/dev/null
 printf 'openbao_signalops_pgbackrest_backup_verified\n'
