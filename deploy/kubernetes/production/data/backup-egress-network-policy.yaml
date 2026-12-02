@@ -25,6 +25,7 @@ spec:
           podSelector:
             matchLabels:
               app.kubernetes.io/name: openbao
+              component: server
       ports:
         - protocol: TCP
           port: 8200

@@ -54,6 +54,7 @@ run_k8s_marketops_job() {
 run_k8s_pgbackrest_backup() {
   local namespace="${SIGNALOPS_K8S_DATA_NAMESPACE:-signalops-data}"
   local job_name="signalops-pgbackrest-backup-manual-$(date -u +%Y%m%d%H%M%S)"
+  kubectl apply -f "$repository_dir/deploy/kubernetes/production/data/backup-egress-network-policy.yaml" >/dev/null
   kubectl -n "$namespace" create configmap signalops-pgbackrest-backup-script \
     --from-file=run_k8s_pgbackrest_backup.sh="$repository_dir/deploy/kubernetes/production/data/run_k8s_pgbackrest_backup.sh" \
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
