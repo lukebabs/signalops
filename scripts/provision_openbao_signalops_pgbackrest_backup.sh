@@ -40,25 +40,32 @@ kubectl get pod "$OPENBAO_POD" -n "$OPENBAO_NAMESPACE" >/dev/null || fail "OpenB
 kubectl get serviceaccount "$BACKUP_SERVICE_ACCOUNT" -n "$DATA_NAMESPACE" >/dev/null || fail "backup service account missing"
 backup_jwt="$(kubectl create token "$BACKUP_SERVICE_ACCOUNT" -n "$DATA_NAMESPACE" --duration=10m)"
 [[ -n "$backup_jwt" ]] || fail "failed to create backup service-account token"
-policy_payload="$(mktemp)"
-trap 'rm -f "$policy_payload"' EXIT
-{
-  printf '%s\n' 'set -eu'
-  printf '%s\n' 'command -v curl >/dev/null 2>&1 || { echo "CA-verified curl is required" >&2; exit 1; }; OPENBAO_CA_CERT=/openbao/ca/ca.crt; [ -r "$OPENBAO_CA_CERT" ] || { echo "OpenBao CA certificate is required" >&2; exit 1; }'
-  printf 'export BAO_ADDR=%q\n' "$OPENBAO_ADDR"
-  printf 'export BAO_TOKEN=%q\n' "$admin_token"
-  printf '%s\n' 'bao_post() { curl --fail --silent --show-error --cacert "$OPENBAO_CA_CERT" -H "X-Vault-Token: $BAO_TOKEN" -H "Content-Type: application/json" -X POST --data "$2" "$1"; }'
-  printf 'policy_json='"'"'{"policy":"path \\\"%s\\\" { capabilities = [\\\"read\\\"] }"}'"'"'\n' "${OPENBAO_KV_MOUNT}/data/${BACKUP_SECRET_PATH}"
-  printf 'bao_post "$BAO_ADDR/v1/sys/policies/acl/%s" "$policy_json" >/dev/null\n' "$BACKUP_POLICY"
-  printf 'role_json='"'"'{"bound_service_account_names":["%s"],"bound_service_account_namespaces":["%s"],"token_policies":["%s"],"token_ttl":"1h","token_max_ttl":"2h"}'"'"'\n' "$BACKUP_SERVICE_ACCOUNT" "$DATA_NAMESPACE" "$BACKUP_POLICY"
-  printf 'bao_post "$BAO_ADDR/v1/auth/kubernetes/role/%s" "$role_json" >/dev/null\n' "$BACKUP_ROLE"
-  printf 'login_json='"'"'{"role":"%s","jwt":"%s"}'"'"'\n' "$BACKUP_ROLE" "$backup_jwt"
-  printf 'login_response="$(bao_post "$BAO_ADDR/v1/auth/kubernetes/login" "$login_json")"\n'
-  printf '%s\n' 'backup_token="$(printf "%s" "$login_response" | sed -n "s/.*\"client_token\":\"\([^\"]*\)\".*/\1/p")"'
-  printf '%s\n' '[[ -n "$backup_token" ]] || { echo "OpenBao Kubernetes login returned no token" >&2; exit 1; }'
-  printf 'secret_response="$(curl --fail --silent --show-error --cacert "$OPENBAO_CA_CERT" -H "X-Vault-Token: $backup_token" "$BAO_ADDR/v1/%s")"\n' "${OPENBAO_KV_MOUNT}/${BACKUP_SECRET_PATH}"
-  printf '%s\n' '[[ -n "$secret_response" ]] || { echo "OpenBao secret read returned no response" >&2; exit 1; }'
-} >"$policy_payload"
-kubectl exec -i -n "$OPENBAO_NAMESPACE" "$OPENBAO_POD" -- sh <"$policy_payload" >/dev/null
+command -v curl >/dev/null 2>&1 || fail "curl is required"
+api_tmp="$(mktemp -d)"
+ca_file="$api_tmp/openbao-ca.crt"
+port_forward_log="$api_tmp/port-forward.log"
+port_forward_pid=""
+cleanup() { [[ -n "$port_forward_pid" ]] && kill "$port_forward_pid" 2>/dev/null || true; rm -rf "$api_tmp"; }
+trap cleanup EXIT
+kubectl get secret signalops-openbao-ca -n "$DATA_NAMESPACE" -o jsonpath='{.data.ca\.crt}' | base64 -d >"$ca_file"
+[[ -s "$ca_file" ]] || fail "OpenBao CA certificate secret is empty"
+kubectl -n "$OPENBAO_NAMESPACE" port-forward svc/openbao 18200:8200 >"$port_forward_log" 2>&1 &
+port_forward_pid=$!
+for _ in $(seq 1 30); do
+  if curl --silent --fail --cacert "$ca_file" "https://127.0.0.1:18200/v1/sys/health" >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+curl --silent --fail --cacert "$ca_file" "https://127.0.0.1:18200/v1/sys/health" >/dev/null || fail "OpenBao port-forward health check failed"
+api_post() { curl --silent --show-error --fail --cacert "$ca_file" -H "X-Vault-Token: $admin_token" -H 'Content-Type: application/json' -X POST --data "$2" "$1"; }
+policy_json=$(printf '{"policy":"path \\\"%s\\\" { capabilities = [\\\"read\\\"] }"}' "${OPENBAO_KV_MOUNT}/data/${BACKUP_SECRET_PATH}")
+api_post "https://127.0.0.1:18200/v1/sys/policies/acl/${BACKUP_POLICY}" "$policy_json" >/dev/null
+role_json=$(printf '{"bound_service_account_names":["%s"],"bound_service_account_namespaces":["%s"],"token_policies":["%s"],"token_ttl":"1h","token_max_ttl":"2h"}' "$BACKUP_SERVICE_ACCOUNT" "$DATA_NAMESPACE" "$BACKUP_POLICY")
+api_post "https://127.0.0.1:18200/v1/auth/kubernetes/role/${BACKUP_ROLE}" "$role_json" >/dev/null
+login_json=$(printf '{"role":"%s","jwt":"%s"}' "$BACKUP_ROLE" "$backup_jwt")
+login_response=$(api_post "https://127.0.0.1:18200/v1/auth/kubernetes/login" "$login_json")
+backup_token=$(printf '%s' "$login_response" | sed -n 's/.*"client_token":"\([^"]*\)".*/\1/p')
+[[ -n "$backup_token" ]] || fail "OpenBao Kubernetes login returned no token"
+secret_response=$(curl --silent --show-error --fail --cacert "$ca_file" -H "X-Vault-Token: $backup_token" "https://127.0.0.1:18200/v1/${OPENBAO_KV_MOUNT}/${BACKUP_SECRET_PATH}")
+[[ -n "$secret_response" ]] || fail "OpenBao secret read returned no response"
 printf 'openbao_signalops_pgbackrest_backup_verified\n'
 printf 'role=%s\npolicy=%s\nservice_account=%s\nsecret_path=%s/%s\n' "$BACKUP_ROLE" "$BACKUP_POLICY" "$BACKUP_SERVICE_ACCOUNT" "$OPENBAO_KV_MOUNT" "$BACKUP_SECRET_PATH"
