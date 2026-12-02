@@ -59,8 +59,9 @@ done
 api_base="https://openbao.openbao.svc:18200"
 [[ "$health_code" != "000" ]] || { cat "$port_forward_log" >&2 || true; fail "OpenBao port-forward health check failed"; }
 api_post() { curl --silent --show-error --fail --connect-timeout 2 --max-time 30 --resolve openbao.openbao.svc:18200:127.0.0.1 --cacert "$ca_file" -H "X-Vault-Token: $admin_token" -H 'Content-Type: application/json' -X POST --data "$2" "$1"; }
+api_put() { curl --silent --show-error --fail --connect-timeout 2 --max-time 30 --resolve openbao.openbao.svc:18200:127.0.0.1 --cacert "$ca_file" -H "X-Vault-Token: $admin_token" -H 'Content-Type: application/json' -X PUT --data "$2" "$1"; }
 policy_json=$(printf '{"policy":"path \\\"%s\\\" { capabilities = [\\\"read\\\"] }"}' "${OPENBAO_KV_MOUNT}/data/${BACKUP_SECRET_PATH}")
-api_post "$api_base/v1/sys/policies/acl/${BACKUP_POLICY}" "$policy_json" >/dev/null
+api_put "$api_base/v1/sys/policies/acl/${BACKUP_POLICY}" "$policy_json" >/dev/null
 role_json=$(printf '{"bound_service_account_names":["%s"],"bound_service_account_namespaces":["%s"],"token_policies":["%s"],"token_ttl":"1h","token_max_ttl":"2h"}' "$BACKUP_SERVICE_ACCOUNT" "$DATA_NAMESPACE" "$BACKUP_POLICY")
 api_post "$api_base/v1/auth/kubernetes/role/${BACKUP_ROLE}" "$role_json" >/dev/null
 login_json=$(printf '{"role":"%s","jwt":"%s"}' "$BACKUP_ROLE" "$backup_jwt")
