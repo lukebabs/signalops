@@ -7,6 +7,8 @@ resources:
   - backup-egress-network-policy.yaml
 configMapGenerator:
   - name: signalops-pgbackrest-backup-script
+    options:
+      disableNameSuffixHash: true
     files:
       - run_k8s_pgbackrest_backup.sh=run_k8s_pgbackrest_backup.sh
 labels:
