@@ -54,6 +54,9 @@ run_k8s_marketops_job() {
 run_k8s_pgbackrest_backup() {
   local namespace="${SIGNALOPS_K8S_DATA_NAMESPACE:-signalops-data}"
   local job_name="signalops-pgbackrest-backup-manual-$(date -u +%Y%m%d%H%M%S)"
+  kubectl -n "$namespace" create configmap signalops-pgbackrest-backup-script \
+    --from-file=run_k8s_pgbackrest_backup.sh="$repository_dir/deploy/kubernetes/production/data/run_k8s_pgbackrest_backup.sh" \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   kubectl -n "$namespace" create job "$job_name" --from=cronjob/signalops-pgbackrest-backup
   if kubectl wait -n "$namespace" --for=condition=complete --timeout="${SIGNALOPS_K8S_BACKUP_TIMEOUT:-7200s}" "job/$job_name"; then
     kubectl logs -n "$namespace" "job/$job_name" --all-containers=true --tail=400
