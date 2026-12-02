@@ -15,16 +15,28 @@ elif [[ -n "${SIGNALOPS_K8S_PGBACKREST_RUNTIME_ENV_FILE:-}" ]]; then
   RUNTIME_ENV_FILE="$SIGNALOPS_K8S_PGBACKREST_RUNTIME_ENV_FILE"
 else
   RUNTIME_ENV_FILE=""
-  for candidate in \
+  candidates=(
     /etc/signalops/openbao-signalops-pgbackrest-production-runtime.env \
     /etc/signalops/openbao-signalops-pgbackrest-production-runtime \
     /etc/signalops/pgbackrest-source.env \
-    "${SIGNALOPS_REPOSITORY_DIR:-}/.env"; do
-    if [[ -r "$candidate" ]] && grep -Eiq '^[[:space:]]*(OPENBAO_ADMIN_TOKEN|OPENBAO_TOKEN|BAO_TOKEN|VAULT_TOKEN|openbao_admin_token|openbao_token)[[:space:]]*=' "$candidate"; then
+    "${SIGNALOPS_REPOSITORY_DIR:-}/.env"
+  )
+  for admin_only in true false; do
+    for candidate in "${candidates[@]}"; do
+      if [[ -r "$candidate" ]] && { [[ "$admin_only" == true ]] && grep -Eiq '^[[:space:]]*(OPENBAO_ADMIN_TOKEN|openbao_admin_token)[[:space:]]*=[[:space:]]*[^[:space:]]' "$candidate" || [[ "$admin_only" == false ]] && grep -Eiq '^[[:space:]]*(OPENBAO_ADMIN_TOKEN|OPENBAO_TOKEN|BAO_TOKEN|VAULT_TOKEN|openbao_admin_token|openbao_token)[[:space:]]*=[[:space:]]*[^[:space:]]' "$candidate"; }; then
+        RUNTIME_ENV_FILE="$candidate"
+        break 2
+      fi
+    done
+  done
+  if [[ -z "$RUNTIME_ENV_FILE" ]]; then
+    for candidate in "${candidates[@]}"; do
+      if [[ -r "$candidate" ]]; then
       RUNTIME_ENV_FILE="$candidate"
       break
-    fi
-  done
+      fi
+    done
+  fi
   [[ -n "$RUNTIME_ENV_FILE" ]] || RUNTIME_ENV_FILE=/etc/signalops/openbao-signalops-pgbackrest-production-runtime.env
 fi
 fail() { printf 'openbao_signalops_pgbackrest_backup_failed: %s\n' "$1" >&2; exit 1; }
