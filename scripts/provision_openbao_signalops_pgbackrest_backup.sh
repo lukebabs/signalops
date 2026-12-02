@@ -52,11 +52,12 @@ kubectl get secret signalops-openbao-ca -n "$DATA_NAMESPACE" -o jsonpath='{.data
 kubectl -n "$OPENBAO_NAMESPACE" port-forward svc/openbao 18200:8200 >"$port_forward_log" 2>&1 &
 port_forward_pid=$!
 for _ in $(seq 1 30); do
-  if curl --silent --fail --connect-timeout 2 --max-time 5 --resolve openbao.openbao.svc:18200:127.0.0.1 --cacert "$ca_file" "https://openbao.openbao.svc:18200/v1/sys/health" >/dev/null 2>&1; then break; fi
+  health_code="$(curl --silent --output /dev/null --write-out '%{http_code}' --connect-timeout 2 --max-time 5 --resolve openbao.openbao.svc:18200:127.0.0.1 --cacert "$ca_file" "https://openbao.openbao.svc:18200/v1/sys/health" || true)"
+  if [[ "$health_code" != "000" ]]; then break; fi
   sleep 1
 done
 api_base="https://openbao.openbao.svc:18200"
-curl --silent --fail --connect-timeout 2 --max-time 5 --resolve openbao.openbao.svc:18200:127.0.0.1 --cacert "$ca_file" "$api_base/v1/sys/health" >/dev/null || { cat "$port_forward_log" >&2 || true; fail "OpenBao port-forward health check failed"; }
+[[ "$health_code" != "000" ]] || { cat "$port_forward_log" >&2 || true; fail "OpenBao port-forward health check failed"; }
 api_post() { curl --silent --show-error --fail --connect-timeout 2 --max-time 30 --resolve openbao.openbao.svc:18200:127.0.0.1 --cacert "$ca_file" -H "X-Vault-Token: $admin_token" -H 'Content-Type: application/json' -X POST --data "$2" "$1"; }
 policy_json=$(printf '{"policy":"path \\\"%s\\\" { capabilities = [\\\"read\\\"] }"}' "${OPENBAO_KV_MOUNT}/data/${BACKUP_SECRET_PATH}")
 api_post "$api_base/v1/sys/policies/acl/${BACKUP_POLICY}" "$policy_json" >/dev/null
