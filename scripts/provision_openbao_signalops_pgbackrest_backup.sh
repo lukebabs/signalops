@@ -44,7 +44,7 @@ policy_payload="$(mktemp)"
 trap 'rm -f "$policy_payload"' EXIT
 {
   printf '%s\n' 'set -eu'
-  printf '%s\n' 'command -v wget >/dev/null 2>&1 || { echo "BusyBox wget is required" >&2; exit 1; }; OPENBAO_CA_CERT=/vault/tls/ca.crt; [ -r "$OPENBAO_CA_CERT" ] || { echo "OpenBao CA certificate is required" >&2; exit 1; }'
+  printf '%s\n' 'command -v wget >/dev/null 2>&1 || { echo "BusyBox wget is required" >&2; exit 1; }; OPENBAO_CA_CERT=/openbao/ca/ca.crt; [ -r "$OPENBAO_CA_CERT" ] || { echo "OpenBao CA certificate is required" >&2; exit 1; }'
   printf 'export BAO_ADDR=%q\n' "$OPENBAO_ADDR"
   printf 'export BAO_TOKEN=%q\n' "$admin_token"
   printf '%s\n' 'bao_post() { wget -qO- --ca-certificate="$OPENBAO_CA_CERT" --header="X-Vault-Token: $BAO_TOKEN" --header="Content-Type: application/json" --post-data="$2" "$1"; }'
