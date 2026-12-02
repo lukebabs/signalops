@@ -44,10 +44,10 @@ policy_payload="$(mktemp)"
 trap 'rm -f "$policy_payload"' EXIT
 {
   printf '%s\n' 'set -eu'
-  printf '%s\n' 'command -v wget >/dev/null 2>&1 || { echo "BusyBox wget is required" >&2; exit 1; }; OPENBAO_CA_CERT=/openbao/ca/ca.crt; [ -r "$OPENBAO_CA_CERT" ] || { echo "OpenBao CA certificate is required" >&2; exit 1; }'
+  printf '%s\n' 'command -v curl >/dev/null 2>&1 || { echo "CA-verified curl is required" >&2; exit 1; }; OPENBAO_CA_CERT=/openbao/ca/ca.crt; [ -r "$OPENBAO_CA_CERT" ] || { echo "OpenBao CA certificate is required" >&2; exit 1; }'
   printf 'export BAO_ADDR=%q\n' "$OPENBAO_ADDR"
   printf 'export BAO_TOKEN=%q\n' "$admin_token"
-  printf '%s\n' 'bao_post() { wget -qO- --ca-certificate="$OPENBAO_CA_CERT" --header="X-Vault-Token: $BAO_TOKEN" --header="Content-Type: application/json" --post-data="$2" "$1"; }'
+  printf '%s\n' 'bao_post() { curl --fail --silent --show-error --cacert "$OPENBAO_CA_CERT" -H "X-Vault-Token: $BAO_TOKEN" -H "Content-Type: application/json" -X POST --data "$2" "$1"; }'
   printf 'policy_json='"'"'{"policy":"path \\\"%s\\\" { capabilities = [\\\"read\\\"] }"}'"'"'\n' "${OPENBAO_KV_MOUNT}/data/${BACKUP_SECRET_PATH}"
   printf 'bao_post "$BAO_ADDR/v1/sys/policies/acl/%s" "$policy_json" >/dev/null\n' "$BACKUP_POLICY"
   printf 'role_json='"'"'{"bound_service_account_names":["%s"],"bound_service_account_namespaces":["%s"],"token_policies":["%s"],"token_ttl":"1h","token_max_ttl":"2h"}'"'"'\n' "$BACKUP_SERVICE_ACCOUNT" "$DATA_NAMESPACE" "$BACKUP_POLICY"
@@ -56,7 +56,7 @@ trap 'rm -f "$policy_payload"' EXIT
   printf 'login_response="$(bao_post "$BAO_ADDR/v1/auth/kubernetes/login" "$login_json")"\n'
   printf '%s\n' 'backup_token="$(printf "%s" "$login_response" | sed -n "s/.*\"client_token\":\"\([^\"]*\)\".*/\1/p")"'
   printf '%s\n' '[[ -n "$backup_token" ]] || { echo "OpenBao Kubernetes login returned no token" >&2; exit 1; }'
-  printf 'secret_response="$(wget -qO- --ca-certificate="$OPENBAO_CA_CERT" --header="X-Vault-Token: $backup_token" "$BAO_ADDR/v1/%s")"\n' "${OPENBAO_KV_MOUNT}/${BACKUP_SECRET_PATH}"
+  printf 'secret_response="$(curl --fail --silent --show-error --cacert "$OPENBAO_CA_CERT" -H "X-Vault-Token: $backup_token" "$BAO_ADDR/v1/%s")"\n' "${OPENBAO_KV_MOUNT}/${BACKUP_SECRET_PATH}"
   printf '%s\n' '[[ -n "$secret_response" ]] || { echo "OpenBao secret read returned no response" >&2; exit 1; }'
 } >"$policy_payload"
 kubectl exec -i -n "$OPENBAO_NAMESPACE" "$OPENBAO_POD" -- sh <"$policy_payload" >/dev/null
