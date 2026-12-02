@@ -17,7 +17,9 @@ else
   RUNTIME_ENV_FILE=""
   for candidate in \
     /etc/signalops/openbao-signalops-pgbackrest-production-runtime.env \
-    /etc/signalops/openbao-signalops-pgbackrest-production-runtime; do
+    /etc/signalops/openbao-signalops-pgbackrest-production-runtime \
+    /etc/signalops/pgbackrest-source.env \
+    "${SIGNALOPS_REPOSITORY_DIR:-}/.env"; do
     if [[ -r "$candidate" ]]; then
       RUNTIME_ENV_FILE="$candidate"
       break

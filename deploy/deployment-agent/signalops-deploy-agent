@@ -41,7 +41,8 @@ reconcile_k8s_pgbackrest_openbao() {
     "$repository_dir/scripts/provision_openbao_signalops_pgbackrest_backup.sh" \
       "$SIGNALOPS_K8S_PGBACKREST_RUNTIME_ENV_FILE"
   else
-    "$repository_dir/scripts/provision_openbao_signalops_pgbackrest_backup.sh"
+    SIGNALOPS_REPOSITORY_DIR="$repository_dir" \
+      "$repository_dir/scripts/provision_openbao_signalops_pgbackrest_backup.sh"
   fi
 }
 
