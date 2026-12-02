@@ -44,15 +44,20 @@ policy_payload="$(mktemp)"
 trap 'rm -f "$policy_payload"' EXIT
 {
   printf '%s\n' 'set -eu'
-  printf '%s\n' 'OPENBAO_CLI=""; for candidate in /proc/1/exe /bin/openbao /usr/local/bin/openbao /openbao /usr/bin/openbao openbao bao vault; do if [ -x "$candidate" ]; then OPENBAO_CLI="$candidate"; break; elif command -v "$candidate" >/dev/null 2>&1; then OPENBAO_CLI="$(command -v "$candidate")"; break; fi; done; if [ -z "$OPENBAO_CLI" ]; then echo "OpenBao CLI is required; executable candidates:" >&2; find / -xdev -type f \( -name openbao -o -name bao -o -name vault \) -print 2>/dev/null >&2; exit 1; fi'
+  printf '%s\n' 'command -v wget >/dev/null 2>&1 || { echo "BusyBox wget is required" >&2; exit 1; }; OPENBAO_CA_CERT=/vault/tls/ca.crt; [ -r "$OPENBAO_CA_CERT" ] || { echo "OpenBao CA certificate is required" >&2; exit 1; }'
   printf 'export BAO_ADDR=%q\n' "$OPENBAO_ADDR"
   printf 'export BAO_TOKEN=%q\n' "$admin_token"
-  printf 'printf '\''path "%s" {\\n  capabilities = ["read"]\\n}\\n'\'' %q | "$OPENBAO_CLI" policy write %q -\n' "${OPENBAO_KV_MOUNT}/data/${BACKUP_SECRET_PATH}" "$BACKUP_POLICY"
-  printf '"$OPENBAO_CLI" write auth/kubernetes/role/%q bound_service_account_names=%q bound_service_account_namespaces=%q token_policies=%q token_ttl=1h token_max_ttl=2h >/dev/null\n' "$BACKUP_ROLE" "$BACKUP_SERVICE_ACCOUNT" "$DATA_NAMESPACE" "$BACKUP_POLICY"
-  printf '%s\n' 'unset BAO_TOKEN'
-  printf 'backup_token="$("$OPENBAO_CLI" write -field=token auth/kubernetes/login role=%q jwt=%q)"\n' "$BACKUP_ROLE" "$backup_jwt"
+  printf '%s\n' 'bao_post() { wget -qO- --ca-certificate="$OPENBAO_CA_CERT" --header="X-Vault-Token: $BAO_TOKEN" --header="Content-Type: application/json" --post-data="$2" "$1"; }'
+  printf 'policy_json='"'"'{"policy":"path \\\"%s\\\" { capabilities = [\\\"read\\\"] }"}'"'"'\n' "${OPENBAO_KV_MOUNT}/data/${BACKUP_SECRET_PATH}"
+  printf 'bao_post "$BAO_ADDR/v1/sys/policies/acl/%s" "$policy_json" >/dev/null\n' "$BACKUP_POLICY"
+  printf 'role_json='"'"'{"bound_service_account_names":["%s"],"bound_service_account_namespaces":["%s"],"token_policies":["%s"],"token_ttl":"1h","token_max_ttl":"2h"}'"'"'\n' "$BACKUP_SERVICE_ACCOUNT" "$DATA_NAMESPACE" "$BACKUP_POLICY"
+  printf 'bao_post "$BAO_ADDR/v1/auth/kubernetes/role/%s" "$role_json" >/dev/null\n' "$BACKUP_ROLE"
+  printf 'login_json='"'"'{"role":"%s","jwt":"%s"}'"'"'\n' "$BACKUP_ROLE" "$backup_jwt"
+  printf 'login_response="$(bao_post "$BAO_ADDR/v1/auth/kubernetes/login" "$login_json")"\n'
+  printf '%s\n' 'backup_token="$(printf "%s" "$login_response" | sed -n "s/.*\"client_token\":\"\([^\"]*\)\".*/\1/p")"'
   printf '%s\n' '[[ -n "$backup_token" ]] || { echo "OpenBao Kubernetes login returned no token" >&2; exit 1; }'
-  printf 'BAO_TOKEN="$backup_token" "$OPENBAO_CLI" kv get %q >/dev/null\n' "${OPENBAO_KV_MOUNT}/${BACKUP_SECRET_PATH}"
+  printf 'secret_response="$(wget -qO- --ca-certificate="$OPENBAO_CA_CERT" --header="X-Vault-Token: $backup_token" "$BAO_ADDR/v1/%s")"\n' "${OPENBAO_KV_MOUNT}/${BACKUP_SECRET_PATH}"
+  printf '%s\n' '[[ -n "$secret_response" ]] || { echo "OpenBao secret read returned no response" >&2; exit 1; }'
 } >"$policy_payload"
 kubectl exec -i -n "$OPENBAO_NAMESPACE" "$OPENBAO_POD" -- sh <"$policy_payload" >/dev/null
 printf 'openbao_signalops_pgbackrest_backup_verified\n'
