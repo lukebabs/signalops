@@ -34,7 +34,7 @@ set -a
 # shellcheck disable=SC1090
 source "$RUNTIME_ENV_FILE"
 set +a
-admin_token="${OPENBAO_ADMIN_TOKEN:-${BAO_TOKEN:-${VAULT_TOKEN:-}}}"
+admin_token="${OPENBAO_ADMIN_TOKEN:-${OPENBAO_TOKEN:-${BAO_TOKEN:-${VAULT_TOKEN:-${openbao_admin_token:-${openbao_token:-}}}}}}"
 [[ -n "$admin_token" ]] || fail "runtime env file must provide OPENBAO_ADMIN_TOKEN"
 kubectl get pod "$OPENBAO_POD" -n "$OPENBAO_NAMESPACE" >/dev/null || fail "OpenBao pod not found"
 kubectl get serviceaccount "$BACKUP_SERVICE_ACCOUNT" -n "$DATA_NAMESPACE" >/dev/null || fail "backup service account missing"
