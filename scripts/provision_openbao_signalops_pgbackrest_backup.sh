@@ -44,15 +44,15 @@ policy_payload="$(mktemp)"
 trap 'rm -f "$policy_payload"' EXIT
 {
   printf '%s\n' 'set -eu'
-  printf '%s\n' "command -v openbao >/dev/null 2>&1 || { echo 'openbao CLI is required' >&2; exit 1; }"
+  printf '%s\n' 'OPENBAO_CLI=""; for candidate in openbao bao vault /bin/openbao /usr/local/bin/openbao /openbao /usr/bin/openbao; do if command -v "$candidate" >/dev/null 2>&1; then OPENBAO_CLI="$(command -v "$candidate")"; break; elif [ -x "$candidate" ]; then OPENBAO_CLI="$candidate"; break; fi; done; [ -n "$OPENBAO_CLI" ] || { echo "OpenBao CLI is required" >&2; exit 1; }'
   printf 'export BAO_ADDR=%q\n' "$OPENBAO_ADDR"
   printf 'export BAO_TOKEN=%q\n' "$admin_token"
-  printf 'printf '\''path "%s" {\\n  capabilities = ["read"]\\n}\\n'\'' %q | openbao policy write %q -\n' "${OPENBAO_KV_MOUNT}/data/${BACKUP_SECRET_PATH}" "$BACKUP_POLICY"
-  printf 'openbao write auth/kubernetes/role/%q bound_service_account_names=%q bound_service_account_namespaces=%q token_policies=%q token_ttl=1h token_max_ttl=2h >/dev/null\n' "$BACKUP_ROLE" "$BACKUP_SERVICE_ACCOUNT" "$DATA_NAMESPACE" "$BACKUP_POLICY"
+  printf 'printf '\''path "%s" {\\n  capabilities = ["read"]\\n}\\n'\'' %q | "$OPENBAO_CLI" policy write %q -\n' "${OPENBAO_KV_MOUNT}/data/${BACKUP_SECRET_PATH}" "$BACKUP_POLICY"
+  printf '"$OPENBAO_CLI" write auth/kubernetes/role/%q bound_service_account_names=%q bound_service_account_namespaces=%q token_policies=%q token_ttl=1h token_max_ttl=2h >/dev/null\n' "$BACKUP_ROLE" "$BACKUP_SERVICE_ACCOUNT" "$DATA_NAMESPACE" "$BACKUP_POLICY"
   printf '%s\n' 'unset BAO_TOKEN'
-  printf 'backup_token="$(openbao write -field=token auth/kubernetes/login role=%q jwt=%q)"\n' "$BACKUP_ROLE" "$backup_jwt"
+  printf 'backup_token="$("$OPENBAO_CLI" write -field=token auth/kubernetes/login role=%q jwt=%q)"\n' "$BACKUP_ROLE" "$backup_jwt"
   printf '%s\n' '[[ -n "$backup_token" ]] || { echo "OpenBao Kubernetes login returned no token" >&2; exit 1; }'
-  printf 'BAO_TOKEN="$backup_token" openbao kv get %q >/dev/null\n' "${OPENBAO_KV_MOUNT}/${BACKUP_SECRET_PATH}"
+  printf 'BAO_TOKEN="$backup_token" "$OPENBAO_CLI" kv get %q >/dev/null\n' "${OPENBAO_KV_MOUNT}/${BACKUP_SECRET_PATH}"
 } >"$policy_payload"
 kubectl exec -i -n "$OPENBAO_NAMESPACE" "$OPENBAO_POD" -- sh <"$policy_payload" >/dev/null
 printf 'openbao_signalops_pgbackrest_backup_verified\n'
