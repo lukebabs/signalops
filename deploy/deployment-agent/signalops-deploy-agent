@@ -72,6 +72,17 @@ run_k8s_pgbackrest_backup() {
   return 1
 }
 
+diagnose_k8s_pgbackrest_backup() {
+  local namespace="${SIGNALOPS_K8S_DATA_NAMESPACE:-signalops-data}"
+  local pod
+  for pod in $(kubectl -n "$namespace" get pods -l app.kubernetes.io/name=signalops-pgbackrest-backup -o name 2>/dev/null); do
+    kubectl -n "$namespace" describe "$pod" | tail -140 || true
+    kubectl -n "$namespace" logs "$pod" -c vault-agent-init --tail=240 2>&1 || true
+    kubectl -n "$namespace" logs "$pod" -c backup --tail=240 2>&1 || true
+  done
+  kubectl -n "$namespace" get events --sort-by=.metadata.creationTimestamp | tail -100 || true
+}
+
 case "$action" in
   render-cutover-env)
     run "$root_dir/render_marketops_cutover_env.sh"
@@ -264,6 +275,9 @@ case "$action" in
     ;;
   k8s-pgbackrest-backup)
     run_k8s_pgbackrest_backup
+    ;;
+  k8s-pgbackrest-diagnose)
+    run diagnose_k8s_pgbackrest_backup
     ;;
   restore-rehearsal-run)
     run "$repository_dir/scripts/marketops_pgbackrest_restore_rehearsal.sh"
