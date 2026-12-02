@@ -9,7 +9,22 @@ BACKUP_POLICY="${OPENBAO_BACKUP_POLICY:-signalops-pgbackrest-backup}"
 DATA_NAMESPACE="${DATA_NAMESPACE:-signalops-data}"
 BACKUP_SERVICE_ACCOUNT="${BACKUP_SERVICE_ACCOUNT:-signalops-backup-restore}"
 BACKUP_SECRET_PATH="${BACKUP_SECRET_PATH:-k8s/data/pgbackrest-runtime-production}"
-RUNTIME_ENV_FILE="${1:-${SIGNALOPS_K8S_PGBACKREST_RUNTIME_ENV_FILE:-/etc/signalops/openbao-signalops-pgbackrest-production-runtime.env}}"
+if [[ "$#" -gt 0 ]]; then
+  RUNTIME_ENV_FILE="$1"
+elif [[ -n "${SIGNALOPS_K8S_PGBACKREST_RUNTIME_ENV_FILE:-}" ]]; then
+  RUNTIME_ENV_FILE="$SIGNALOPS_K8S_PGBACKREST_RUNTIME_ENV_FILE"
+else
+  RUNTIME_ENV_FILE=""
+  for candidate in \
+    /etc/signalops/openbao-signalops-pgbackrest-production-runtime.env \
+    /etc/signalops/openbao-signalops-pgbackrest-production-runtime; do
+    if [[ -r "$candidate" ]]; then
+      RUNTIME_ENV_FILE="$candidate"
+      break
+    fi
+  done
+  [[ -n "$RUNTIME_ENV_FILE" ]] || RUNTIME_ENV_FILE=/etc/signalops/openbao-signalops-pgbackrest-production-runtime.env
+fi
 fail() { printf 'openbao_signalops_pgbackrest_backup_failed: %s\n' "$1" >&2; exit 1; }
 command -v kubectl >/dev/null 2>&1 || fail "kubectl is required"
 [[ -r "$RUNTIME_ENV_FILE" ]] || fail "runtime env file is missing or unreadable: $RUNTIME_ENV_FILE"
