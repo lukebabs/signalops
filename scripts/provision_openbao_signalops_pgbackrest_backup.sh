@@ -44,7 +44,7 @@ policy_payload="$(mktemp)"
 trap 'rm -f "$policy_payload"' EXIT
 {
   printf '%s\n' 'set -eu'
-  printf '%s\n' 'OPENBAO_CLI=""; for candidate in openbao bao vault /bin/openbao /usr/local/bin/openbao /openbao /usr/bin/openbao; do if command -v "$candidate" >/dev/null 2>&1; then OPENBAO_CLI="$(command -v "$candidate")"; break; elif [ -x "$candidate" ]; then OPENBAO_CLI="$candidate"; break; fi; done; if [ -z "$OPENBAO_CLI" ]; then echo "OpenBao CLI is required; executable candidates:" >&2; find / -xdev -type f \( -name openbao -o -name bao -o -name vault \) -print 2>/dev/null >&2; exit 1; fi'
+  printf '%s\n' 'OPENBAO_CLI=""; for candidate in /proc/1/exe /bin/openbao /usr/local/bin/openbao /openbao /usr/bin/openbao openbao bao vault; do if [ -x "$candidate" ]; then OPENBAO_CLI="$candidate"; break; elif command -v "$candidate" >/dev/null 2>&1; then OPENBAO_CLI="$(command -v "$candidate")"; break; fi; done; if [ -z "$OPENBAO_CLI" ]; then echo "OpenBao CLI is required; executable candidates:" >&2; find / -xdev -type f \( -name openbao -o -name bao -o -name vault \) -print 2>/dev/null >&2; exit 1; fi'
   printf 'export BAO_ADDR=%q\n' "$OPENBAO_ADDR"
   printf 'export BAO_TOKEN=%q\n' "$admin_token"
   printf 'printf '\''path "%s" {\\n  capabilities = ["read"]\\n}\\n'\'' %q | "$OPENBAO_CLI" policy write %q -\n' "${OPENBAO_KV_MOUNT}/data/${BACKUP_SECRET_PATH}" "$BACKUP_POLICY"
