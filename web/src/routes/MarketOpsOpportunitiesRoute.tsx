@@ -52,6 +52,7 @@ import {
   formatNullablePercent,
 } from '../lib/marketopsState';
 import { useTenant } from '../auth/session';
+import { MarketOpsWatchlistSelector } from "../components/MarketOpsWatchlistContext";
 import type {
   MarketOpsOpportunityFilter,
   MarketOpsOpportunityLifecycle,
@@ -71,6 +72,8 @@ const DIRECTIONS = ['', 'upside', 'downside', 'non_directional'];
 const RESEARCH_ONLY = ['', 'true', 'false'];
 const LIMITS = [25, 50, 100, 200];
 const inputCls = 'rounded border border-gray-300 px-2 py-1 text-sm';
+const DEFAULT_LIFECYCLE: MarketOpsOpportunityLifecycle = 'active';
+type QueueMode = 'active' | 'audit';
 
 export function MarketOpsOpportunitiesRoute() {
   const TENANT_ID = useTenant();
@@ -81,20 +84,21 @@ export function MarketOpsOpportunitiesRoute() {
 
   // Filter state. Only ?opportunity_id= is URL-persisted (refresh/back/forward).
   const [symbol, setSymbol] = useState('');
-  const [lifecycle, setLifecycle] = useState('');
+  const [lifecycle, setLifecycle] = useState<MarketOpsOpportunityLifecycle | ''>(DEFAULT_LIFECYCLE);
   const [direction, setDirection] = useState('');
   const [horizon, setHorizon] = useState('');
   const [sessionStart, setSessionStart] = useState('');
   const [sessionEnd, setSessionEnd] = useState('');
   const [researchOnly, setResearchOnly] = useState('');
   const [limit, setLimit] = useState(50);
+  const [queueMode, setQueueMode] = useState<QueueMode>('active');
 
   const filter: MarketOpsOpportunityFilter = {
     tenant_id: TENANT_ID,
     symbol: symbol.trim().toUpperCase() || undefined,
     direction: (direction || undefined) as MarketOpsOpportunityDirection | undefined,
     horizon: horizon.trim() || undefined,
-    lifecycle_status: (lifecycle || undefined) as MarketOpsOpportunityLifecycle | undefined,
+    lifecycle_status: (lifecycle && lifecycle !== DEFAULT_LIFECYCLE ? lifecycle : undefined) as MarketOpsOpportunityLifecycle | undefined,
     research_only: researchOnly === '' ? undefined : researchOnly === 'true',
     session_start: sessionStart || undefined,
     session_end: sessionEnd || undefined,
@@ -106,6 +110,12 @@ export function MarketOpsOpportunitiesRoute() {
     .map(summarizeMarketOpsOpportunity)
     .slice()
     .sort((a, b) => b.opportunityScore - a.opportunityScore || b.lastEvaluatedDate.localeCompare(a.lastEvaluatedDate));
+  const laneGroups = queueMode === 'active'
+    ? [
+      { key: 'needs_attention', label: 'Needs attention', items: opportunities.filter((o) => ['emerging', 'active', 'strengthening'].includes(o.lifecycleStatus)) },
+      { key: 'needs_evidence', label: 'Needs evidence', items: opportunities.filter((o) => ['weakening', 'invalidated'].includes(o.lifecycleStatus)) },
+    ]
+    : [{ key: 'audit', label: 'Audit history', items: opportunities }];
   const listEmpty = !listQ.isLoading && !listQ.isError && opportunities.length === 0;
   const latestOpportunityDate = opportunities.reduce((latest, opportunity) => opportunity.lastEvaluatedDate > latest ? opportunity.lastEvaluatedDate : latest, "");
   const outcomesQ = useMarketOpsOutcomes({ tenant_id: TENANT_ID, source_type: "opportunity", limit: 500 });
@@ -131,7 +141,7 @@ export function MarketOpsOpportunitiesRoute() {
   }
   function clearFilters() {
     setSymbol('');
-    setLifecycle('');
+    setLifecycle(DEFAULT_LIFECYCLE);
     setDirection('');
     setHorizon('');
     setSessionStart('');
@@ -139,19 +149,27 @@ export function MarketOpsOpportunitiesRoute() {
     setResearchOnly('');
     setLimit(50);
   }
+  function changeQueueMode(mode: QueueMode) {
+    setQueueMode(mode);
+    setLifecycle(mode === 'active' ? DEFAULT_LIFECYCLE : '');
+  }
 
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div>
           <h1 className="flex items-center gap-1 text-lg font-semibold">
-            <Telescope size={18} className="text-brand-700" /> Opportunities
+            <Telescope size={18} className="text-brand-700" /> Review Queue
           </h1>
           <p className="text-xs text-gray-500">
-            Triage queue · {opportunities.length} opportunity{opportunities.length === 1 ? '' : 'ies'} · tenant {TENANT_ID}
+            Tactical triage queue · {opportunities.length} {lifecycle === 'active' ? 'active ' : ''}item{opportunities.length === 1 ? '' : 's'} · tenant {TENANT_ID}
+          </p>
+          <p className="mt-1 max-w-3xl text-[11px] text-gray-500">
+            Default view shows active review items. Expired means a prior item for the same symbol was superseded by a newer completed-session builder run; select expired or any lifecycle to audit history.
           </p>
         </div>
         <div className="flex items-center gap-1">
+          <MarketOpsWatchlistSelector />
           <button type="button" onClick={refresh} title="Refresh" aria-label="Refresh opportunities" className={`${inputCls} inline-flex items-center gap-1 bg-white`}>
             <RotateCw size={14} className={listQ.isFetching ? 'animate-spin' : ''} />
           </button>
@@ -163,6 +181,7 @@ export function MarketOpsOpportunitiesRoute() {
 
       {/* Filter toolbar — no per-filter cards; controls wrap cleanly. */}
       <div className="flex flex-wrap items-center gap-2">
+        <div className="inline-flex overflow-hidden rounded border border-gray-300 text-sm" role="tablist" aria-label="Review Queue mode"><button type="button" role="tab" aria-selected={queueMode === 'active'} onClick={() => changeQueueMode('active')} className={`px-2 py-1 ${queueMode === 'active' ? 'bg-brand-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}>Active triage</button><button type="button" role="tab" aria-selected={queueMode === 'audit'} onClick={() => changeQueueMode('audit')} className={`px-2 py-1 ${queueMode === 'audit' ? 'bg-brand-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}>Audit history</button></div>
         <input value={symbol} onChange={(e) => setSymbol(e.target.value)} className={inputCls} aria-label="Filter by symbol" placeholder="symbol" />
         <select value={lifecycle} onChange={(e) => setLifecycle(e.target.value)} className={inputCls} aria-label="Filter by lifecycle status">
           {LIFECYCLE_STATUSES.map((s) => (<option key={s} value={s}>{s || 'any lifecycle'}</option>))}
@@ -206,9 +225,7 @@ export function MarketOpsOpportunitiesRoute() {
                 </button>
               </div>
             ) : opportunities.length ? (
-              opportunities.map((o) => (
-                <OpportunityQueueRow key={o.opportunityId} opportunity={o} latestDate={latestOpportunityDate} selected={selectedId === o.opportunityId} onSelect={() => selectOpportunity(o.opportunityId)} />
-              ))
+              laneGroups.map((group) => group.items.length ? <section key={group.key} aria-label={group.label}><div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">{group.label} · {group.items.length}</div><div className="space-y-2">{group.items.map((o) => <OpportunityQueueRow key={o.opportunityId} opportunity={o} latestDate={latestOpportunityDate} selected={selectedId === o.opportunityId} onSelect={() => selectOpportunity(o.opportunityId)} />)}</div></section> : null)
             ) : (
               <EmptyQueueDiagnostics
                 loading={dxQ.isLoading}
@@ -651,7 +668,7 @@ function DispositionSection({ opportunityId, tenantId }: { opportunityId: string
             disabled={mutation.isPending}
           >
             {(['watch', 'advance', 'needs_more_evidence', 'dismiss', 'resolved'] as const).map((d) => (
-              <option key={d} value={d}>{d}</option>
+              <option key={d} value={d}>{d === 'watch' ? 'Watch' : d === 'advance' ? 'Investigate' : d === 'needs_more_evidence' ? 'Needs evidence' : d === 'dismiss' ? 'Dismiss' : 'Resolve'}</option>
             ))}
           </select>
           <input

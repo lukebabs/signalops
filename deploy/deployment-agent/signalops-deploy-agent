@@ -1,0 +1,326 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Installed root-owned by provision_signalops_deployment_agent.sh.  This is an
+# allowlisted control surface, not a general deployment shell.
+root_dir=/usr/local/lib/signalops-deployment-agent
+repository_dir=@REPOSITORY_DIR@
+action="${1:-}"
+actor="${SUDO_USER:-unknown}"
+
+[[ "$#" -eq 1 ]] || {
+  printf 'Usage: signalops-deploy-agent <action>\n' >&2
+  exit 2
+}
+
+audit() {
+  logger -p authpriv.notice -t signalops-deploy-agent \
+    "actor=${actor} action=${action} result=$1"
+}
+
+run() {
+  "$@"
+  audit success
+}
+
+ensure_signalops_shared_pgbackrest_runtime() {
+  "$repository_dir/scripts/reconcile_signalops_shared_postgres_pgbackrest_runtime.sh"
+}
+
+ensure_marketops_pgbackrest_unit() {
+  local expected="$repository_dir/scripts/marketops_pgbackrest_backup.sh"
+  local actual
+  actual="$(systemctl show signalops-marketops-pgbackrest.service --property=ExecStart --value 2>/dev/null || true)"
+  if [[ "$actual" != *"$expected"* ]]; then
+    "$repository_dir/scripts/install_marketops_pgbackrest_system_timer.sh"
+  fi
+}
+
+reconcile_k8s_pgbackrest_openbao() {
+  if [[ -n "${SIGNALOPS_K8S_PGBACKREST_RUNTIME_ENV_FILE:-}" ]]; then
+    "$repository_dir/scripts/provision_openbao_signalops_pgbackrest_backup.sh" \
+      "$SIGNALOPS_K8S_PGBACKREST_RUNTIME_ENV_FILE"
+  else
+    SIGNALOPS_REPOSITORY_DIR="$repository_dir" \
+      "$repository_dir/scripts/provision_openbao_signalops_pgbackrest_backup.sh"
+  fi
+}
+
+run_k8s_marketops_job() {
+  local job_id="$1"
+  local namespace="${SIGNALOPS_K8S_MARKETOPS_NAMESPACE:-signalops-marketops}"
+  local job_name="${job_id}-manual-$(date -u +%Y%m%d%H%M%S)"
+  kubectl create job -n "$namespace" "$job_name" --from="cronjob/${job_id}"
+  if kubectl wait -n "$namespace" --for=condition=complete --timeout="${SIGNALOPS_K8S_RUN_NOW_TIMEOUT:-900s}" "job/${job_name}"; then
+    kubectl logs -n "$namespace" "job/${job_name}" --all-containers=true --tail=200
+    audit success
+    return 0
+  fi
+  kubectl logs -n "$namespace" "job/${job_name}" --all-containers=true --tail=200 || true
+  audit failed
+  return 1
+}
+
+run_k8s_pgbackrest_backup() {
+  local namespace="${SIGNALOPS_K8S_DATA_NAMESPACE:-signalops-data}"
+  local job_name="signalops-pgbackrest-backup-manual-$(date -u +%Y%m%d%H%M%S)"
+  reconcile_k8s_pgbackrest_openbao
+  kubectl apply -f "$repository_dir/deploy/kubernetes/production/data/backup-egress-network-policy.yaml" >/dev/null
+  kubectl -n "$namespace" create configmap signalops-pgbackrest-backup-script \
+    --from-file=run_k8s_pgbackrest_backup.sh="$repository_dir/deploy/kubernetes/production/data/run_k8s_pgbackrest_backup.sh" \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n "$namespace" create job "$job_name" --from=cronjob/signalops-pgbackrest-backup
+  if kubectl wait -n "$namespace" --for=condition=complete --timeout="${SIGNALOPS_K8S_BACKUP_TIMEOUT:-7200s}" "job/$job_name"; then
+    kubectl logs -n "$namespace" "job/$job_name" --all-containers=true --tail=400
+    audit success
+    return 0
+  fi
+  kubectl logs -n "$namespace" "job/$job_name" --all-containers=true --tail=400 || true
+  for pod in $(kubectl get pods -n "$namespace" -l "job-name=$job_name" -o name 2>/dev/null); do
+    kubectl describe -n "$namespace" "$pod" | tail -120 || true
+    kubectl logs -n "$namespace" "$pod" -c vault-agent-init --tail=200 2>&1 || true
+  done
+  audit failed
+  return 1
+}
+
+diagnose_k8s_pgbackrest_backup() {
+  local namespace="${SIGNALOPS_K8S_DATA_NAMESPACE:-signalops-data}"
+  local pod
+  for pod in $(kubectl -n "$namespace" get pods -l app.kubernetes.io/name=signalops-pgbackrest-backup -o name 2>/dev/null); do
+    kubectl -n "$namespace" describe "$pod" | tail -140 || true
+    kubectl -n "$namespace" logs "$pod" -c vault-agent-init --tail=240 2>&1 || true
+    kubectl -n "$namespace" logs "$pod" -c backup --tail=240 2>&1 || true
+  done
+  kubectl -n "$namespace" get events --sort-by=.metadata.creationTimestamp | tail -100 || true
+}
+
+case "$action" in
+  render-cutover-env)
+    run "$root_dir/render_marketops_cutover_env.sh"
+    ;;
+  scheduler-run-now:*)
+    job_id="${action#scheduler-run-now:}"
+    case "$job_id" in
+      marketops-warm-eod|marketops-daily-postclose|marketops-sri-refresh|marketops-sri-holdings-refresh|marketops-intraday|marketops-fmp-continuation|marketops-syncratic-intelligence|marketops-fmp-annual-financial|marketops-task-retry|marketops-postclose-recovery|marketops-risk-reward|marketops-operations-monitor|marketops-saf-benchmark|marketops-retention-governance)
+        run_k8s_marketops_job "$job_id"
+        exit 0
+        ;;
+      signalops-storage-monitor)
+        unit="signalops-storage-monitor.service"
+        ;;
+      signalops-retention-governance)
+        unit="signalops-retention-governance.service"
+        ;;
+      marketops-retention-governance)
+        unit="signalops-marketops-retention-governance.service"
+        ;;
+      *)
+        printf 'Unsupported scheduled job: %s\n' "$job_id" >&2
+        audit rejected
+        exit 2
+        ;;
+    esac
+    run systemctl start --no-block "$unit"
+    ;;
+  operations-monitor-run)
+    run_k8s_marketops_job marketops-operations-monitor
+    ;;
+  watch-limits-stage)
+    run "$repository_dir/scripts/provision_signalops_systemd_watch_limits.sh"
+    ;;
+  marketops-outage-reconcile:*)
+    session_date="${action#marketops-outage-reconcile:}"
+    [[ "$session_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || {
+      printf 'Usage: signalops-deploy-agent marketops-outage-reconcile:YYYY-MM-DD\n' >&2
+      audit rejected
+      exit 2
+    }
+    set -a
+    # shellcheck disable=SC1091
+    source /etc/signalops/marketops-cutover.env
+    set +a
+    export SIGNALOPS_MARKETOPS_PRIMARY_DB_SERVICE=marketops-postgres
+    export SIGNALOPS_MARKETOPS_PRIMARY_DATABASE=marketops
+    export SIGNALOPS_MARKETOPS_TEMPORAL_DB_SERVICE=marketops-timescaledb
+    export SIGNALOPS_MARKETOPS_TEMPORAL_DATABASE=marketops_temporal
+    run "$repository_dir/scripts/marketops_outage_reconcile.sh" --date "$session_date" --write
+    ;;
+  marketops-session-reconcile:*)
+    session_date="${action#marketops-session-reconcile:}"
+    [[ "$session_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || {
+      printf 'Usage: signalops-deploy-agent marketops-session-reconcile:YYYY-MM-DD\n' >&2
+      audit rejected
+      exit 2
+    }
+    run "$repository_dir/scripts/reconcile_marketops_session_to_k8s.sh" --date "$session_date"
+    ;;
+  marketops-global-market-state-migration)
+    run "$repository_dir/scripts/apply_marketops_migration_000125.sh" "$repository_dir/.env"
+    ;;
+  subscriber-subscription-commerce-migration)
+    run "$repository_dir/scripts/apply_subscriber_subscription_commerce_migration.sh" "$repository_dir/.env"
+    ;;
+  subscriber-global-intraday-shadow-migration)
+    run "$repository_dir/scripts/apply_subscriber_global_intraday_shadow_capture_migration.sh" "$repository_dir/.env"
+    ;;
+  subscriber-global-intraday-shadow-dry-run)
+    run "$repository_dir/scripts/run_subscriber_global_intraday_shadow_capture_dry_run.sh"
+    ;;
+  subscriber-global-intraday-shadow-schedule-once)
+    run "$repository_dir/scripts/schedule_subscriber_global_intraday_shadow_capture_once.sh"
+    ;;
+  subscriber-global-eod-history-materialize)
+    run "$repository_dir/scripts/materialize_subscriber_global_eod_history.sh" "$repository_dir/.env"
+    ;;
+  fmp-annual-entitlement-preflight)
+    run "$repository_dir/scripts/preflight_subscriber_global_annual_financial.sh" "$repository_dir/.env"
+    ;;
+  marketops-fmp-annual-run|marketops-fmp-annual-financial)
+    run_k8s_marketops_job marketops-fmp-annual-financial
+    ;;
+  subscriber-qualified-warm-cohort-reconcile)
+    run "$repository_dir/scripts/reconcile_subscriber_qualified_warm_cohort.sh" "$repository_dir/.env"
+    ;;
+
+  marketops-global-dashboard-projection:*)
+    session_date="${action#marketops-global-dashboard-projection:}"
+    [[ "$session_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || {
+      printf 'Usage: signalops-deploy-agent marketops-global-dashboard-projection:YYYY-MM-DD
+' >&2
+      audit rejected
+      exit 2
+    }
+    # K8s is authoritative in production. This action must never invoke the
+    # retired Docker/Compose projection path.
+    job_name="marketops-global-dashboard-projection-${session_date//[^a-zA-Z0-9-]/-}-$(date -u +%s)"
+    run kubectl -n signalops-marketops create job "$job_name" --from=cronjob/marketops-global-dashboard-projection
+    printf 'k8s_projection_job=%s requested_session=%s\n' "$job_name" "$session_date"
+    ;;
+  marketops-sri-refresh:*)
+    session_date="${action#marketops-sri-refresh:}"
+    [[ "$session_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || {
+      printf 'Usage: signalops-deploy-agent marketops-sri-refresh:YYYY-MM-DD
+' >&2
+      audit rejected
+      exit 2
+    }
+    set -a
+    # shellcheck disable=SC1091
+    source /etc/signalops/marketops-cutover.env
+    set +a
+    export SIGNALOPS_MARKETOPS_PRIMARY_DB_SERVICE=marketops-postgres
+    export SIGNALOPS_MARKETOPS_PRIMARY_DATABASE=marketops
+    export SIGNALOPS_MARKETOPS_TEMPORAL_DB_SERVICE=marketops-timescaledb
+    export SIGNALOPS_MARKETOPS_TEMPORAL_DATABASE=marketops_temporal
+    cd "$repository_dir"
+    run "$repository_dir/scripts/marketops_scheduled_job.sh" marketops-sri-refresh "Dated outage catch-up SRI refresh" America/New_York "$repository_dir/scripts/marketops_sri_refresh.sh" --date "$session_date"
+    ;;
+  marketops-saf-projection-refresh)
+    set -a
+    source /etc/signalops/marketops-cutover.env
+    set +a
+    export SIGNALOPS_MARKETOPS_PRIMARY_DB_SERVICE=marketops-postgres
+    export SIGNALOPS_MARKETOPS_PRIMARY_DATABASE=marketops
+    export SIGNALOPS_MARKETOPS_TEMPORAL_DB_SERVICE=marketops-timescaledb
+    export SIGNALOPS_MARKETOPS_TEMPORAL_DATABASE=marketops_temporal
+    cd "$repository_dir"
+    source "$repository_dir/scripts/marketops_schedule_database.sh"
+    session_date="$(marketops_primary_psql -Atc "SELECT max(matured_session_date) FROM marketops_signal_outcomes WHERE tenant_id='tenant-local' AND source_type='opportunity' AND outcome_status='matured';" | tr -d '[:space:]')"
+    [[ "$session_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || {
+      printf 'No matured SAF outcome session is available.\n' >&2
+      audit failed
+      exit 3
+    }
+    "$repository_dir/scripts/marketops_global_dashboard_projection.sh" "$session_date"
+    marketops_compose --profile subscriber-global-evidence run --rm --build subscriber-global-saf-benchmark-materializer --execute --calculation-version saf_benchmark.v5 --max-observations 500 --correlation-id "saf-benchmark-incremental-$session_date"
+    audit success
+    ;;
+  subscriber-pilot-ui-smoke)
+    [[ "$actor" =~ ^[a-z_][a-z0-9_-]*$ && "$actor" != "unknown" ]] || {
+      printf "%s\n" "subscriber_pilot_ui_smoke_operator_invalid" >&2
+      exit 2
+    }
+    run runuser -u "$actor" -- env "HOME=/home/$actor" "PLAYWRIGHT_BROWSERS_PATH=/home/$actor/.cache/ms-playwright" \
+      "$repository_dir/scripts/run_subscriber_pilot_ui_smoke.sh"
+    ;;
+  subscription-enforcement-canary)
+    run "$repository_dir/scripts/run_subscription_enforcement_canary.sh" "$actor"
+    ;;
+  signalops-production-deploy)
+    "$repository_dir/scripts/deploy_signalops_public_production.sh"
+    run runuser -u "$actor" -- env "HOME=/home/$actor" "PLAYWRIGHT_BROWSERS_PATH=/home/$actor/.cache/ms-playwright" \
+      "$repository_dir/scripts/run_subscriber_pilot_ui_smoke.sh"
+    ;;
+  signalops-production-web-deploy)
+    "$repository_dir/scripts/deploy_signalops_public_production.sh" --web-only
+    run runuser -u "$actor" -- env "HOME=/home/$actor" "PLAYWRIGHT_BROWSERS_PATH=/home/$actor/.cache/ms-playwright" \
+      "$repository_dir/scripts/run_subscriber_pilot_ui_smoke.sh"
+    ;;
+  signalops-production-gateway-deploy)
+    "$repository_dir/scripts/deploy_signalops_public_production.sh" --gateway-only
+    run runuser -u "$actor" -- env "HOME=/home/$actor" "PLAYWRIGHT_BROWSERS_PATH=/home/$actor/.cache/ms-playwright" \
+      "$repository_dir/scripts/run_subscriber_pilot_ui_smoke.sh"
+    ;;
+  k8s-production-app-deploy)
+    run "$repository_dir/scripts/deploy_k8s_production_app.sh"
+    ;;
+  marketops-web-deploy)
+    run make -C "$repository_dir" deploy-web
+    run runuser -u "$actor" -- env "HOME=/home/$actor" "PLAYWRIGHT_BROWSERS_PATH=/home/$actor/.cache/ms-playwright" \
+      "$repository_dir/scripts/run_subscriber_pilot_ui_smoke.sh"
+    ;;
+  marketops-gateway-deploy)
+    "$repository_dir/scripts/deploy_marketops_read_cutover.sh" "$repository_dir/.env"
+    run runuser -u "$actor" -- env "HOME=/home/$actor" "PLAYWRIGHT_BROWSERS_PATH=/home/$actor/.cache/ms-playwright" \
+      "$repository_dir/scripts/run_subscriber_pilot_ui_smoke.sh"
+    ;;
+  marketops-writer-cutover)
+    run "$repository_dir/scripts/deploy_marketops_writer_cutover.sh" --dedicated-authoritative "$repository_dir/.env"
+    ;;
+  shared-postgres-pgbackrest-reconcile)
+    run ensure_signalops_shared_pgbackrest_runtime
+    ;;
+  backup-run)
+    ensure_marketops_pgbackrest_unit
+    run systemctl start signalops-marketops-pgbackrest.service
+    ;;
+  k8s-pgbackrest-backup)
+    run_k8s_pgbackrest_backup
+    ;;
+  k8s-pgbackrest-openbao-reconcile)
+    run reconcile_k8s_pgbackrest_openbao
+    ;;
+  k8s-pgbackrest-diagnose)
+    run diagnose_k8s_pgbackrest_backup
+    ;;
+  restore-rehearsal-run)
+    run "$repository_dir/scripts/marketops_pgbackrest_restore_rehearsal.sh"
+    ;;
+
+  k8s-production-db-sources-start)
+    run "$repository_dir/scripts/start_signalops_docker_database_sources_for_k8s_replication.sh"
+    ;;
+  k8s-production-db-replication-dry-run)
+    run "$repository_dir/scripts/replicate_signalops_docker_databases_to_k8s_production.sh"
+    ;;
+  k8s-staging-gateway-runtime-smoke)
+    run "$repository_dir/scripts/run_k8s_staging_gateway_runtime_smoke.sh"
+    ;;
+  k8s-marketops-non-provider-dry-run)
+    run "$repository_dir/scripts/run_k8s_marketops_non_provider_dry_run_job.sh"
+    ;;
+  scheduler-status)
+    printf 'SignalOps scheduler status\n'
+    printf 'authority=dagster\n'
+    printf 'execution_plane=kubernetes\n'
+    printf 'legacy_systemd_scheduler=retired\n'
+    printf 'status_source=MarketOps scheduled-job ledger and Dagster orchestration\n'
+    audit success
+    ;;
+  *)
+    printf 'Unsupported deployment-agent action: %s\n' "$action" >&2
+    audit rejected
+    exit 2
+    ;;
+esac

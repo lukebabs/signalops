@@ -81,8 +81,13 @@ func registerMarketOpsQuantitativeSeriesRoutes(mux *http.ServeMux, repo storage.
 			}
 			point := ensure(day)
 			point["eod_close"] = close
-			if open, ok := number(p["open"]); ok && open != 0 {
-				point["daily_move_pct"] = roundFloat((close - open) / open * 100)
+			// Daily movement is a completed-session close-to-close measure.  The
+			// previous implementation used open-to-close, which made overnight
+			// repricing (and weekend gaps) disappear from the chart. Prefer the
+			// provider's prior completed close; the chronological fallback handles
+			// older normalized rows that do not carry previous_close.
+			if previous, ok := number(p["previous_close"]); ok && previous > 0 {
+				point["daily_move_pct"] = roundFloat((close - previous) / previous * 100)
 			}
 		}
 		for _, d := range distributions {
@@ -121,6 +126,19 @@ func registerMarketOpsQuantitativeSeriesRoutes(mux *http.ServeMux, repo storage.
 			dates = append(dates, day)
 		}
 		sort.Strings(dates)
+		var priorClose float64
+		hasPriorClose := false
+		for _, day := range dates {
+			point := points[day]
+			if _, already := point["daily_move_pct"]; !already && hasPriorClose {
+				if close, ok := point["eod_close"].(float64); ok && priorClose > 0 {
+					point["daily_move_pct"] = roundFloat((close - priorClose) / priorClose * 100)
+				}
+			}
+			if close, ok := point["eod_close"].(float64); ok {
+				priorClose, hasPriorClose = close, true
+			}
+		}
 		if len(dates) > days {
 			dates = dates[len(dates)-days:]
 		}

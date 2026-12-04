@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -35,31 +36,126 @@ type marketOpsEODZScoreDTO struct {
 	Reason          string              `json:"reason,omitempty"`
 }
 
-func registerMarketOpsAssetAlgorithmObservationRoutes(mux *http.ServeMux, repo storage.QueryRepository) {
+func registerMarketOpsAssetAlgorithmObservationRoutes(mux *http.ServeMux, cfg RouterConfig) {
+	repo := cfg.QueryRepository
+	mux.HandleFunc("GET /v1/tenants/{tenant_id}/marketops/algorithm-observations-summary", func(w http.ResponseWriter, r *http.Request) {
+		reader, ok := any(repo).(marketOpsAssetAlgorithmObservationReader)
+		if !ok {
+			writeError(w, http.StatusNotImplemented, "algorithm_observations_unavailable", "algorithm observations are unavailable")
+			return
+		}
+		tenant, ok := requireRequestTenant(w, r, r.PathValue("tenant_id"))
+		if !ok {
+			return
+		}
+		watchlistContext, ok := requireSubscriberWatchlistContext(w, r, cfg, tenant)
+		if !ok {
+			return
+		}
+		active := map[string]struct{}{}
+		if subscriberWatchlistContextEnabled(cfg, tenant) {
+			for ticker := range watchlistContext.Tickers {
+				active[ticker] = struct{}{}
+			}
+		} else {
+			assets, err := reader.ListMarketOpsAssets(r.Context(), tenant, "all_active", true, 500)
+			if err != nil {
+				writeError(w, 500, "query_failed", "failed to list marketops assets")
+				return
+			}
+			for _, asset := range assets {
+				if asset.IsActive {
+					active[strings.ToUpper(asset.Ticker)] = struct{}{}
+				}
+			}
+		}
+		results, err := reader.ListAlgorithmResults(r.Context(), storage.AlgorithmResultFilter{TenantID: tenant, AlgorithmID: zscoreAlgorithmID, Limit: 10000})
+		if err != nil {
+			writeError(w, 500, "query_failed", "failed to list algorithm observations")
+			return
+		}
+		datesSet := map[string]struct{}{}
+		bySymbolDate := map[string]map[string]struct{}{}
+		for _, result := range results {
+			payload := map[string]any{}
+			if json.Unmarshal(result.ResultPayloadJSON, &payload) != nil {
+				continue
+			}
+			symbol := strings.ToUpper(stringAny(payload["symbol"]))
+			if _, wanted := active[symbol]; !wanted {
+				continue
+			}
+			observed, err := time.Parse(time.RFC3339Nano, stringAny(payload["observation_time"]))
+			if err != nil {
+				continue
+			}
+			day := observed.UTC().Format("2006-01-02")
+			datesSet[day] = struct{}{}
+			if bySymbolDate[symbol] == nil {
+				bySymbolDate[symbol] = map[string]struct{}{}
+			}
+			bySymbolDate[symbol][day] = struct{}{}
+		}
+		dates := make([]string, 0, len(datesSet))
+		for day := range datesSet {
+			dates = append(dates, day)
+		}
+		sort.Strings(dates)
+		if len(dates) > 3 {
+			dates = dates[len(dates)-3:]
+		}
+		allowed := map[string]struct{}{}
+		for _, day := range dates {
+			allowed[day] = struct{}{}
+		}
+		count := 0
+		for _, symbolDates := range bySymbolDate {
+			found := false
+			for day := range symbolDates {
+				if _, ok := allowed[day]; ok {
+					found = true
+					break
+				}
+			}
+			if found {
+				count++
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"asset_count": len(active), "assets_with_corroboration": count, "latest_trade_dates": dates})
+	})
 	mux.HandleFunc("GET /v1/tenants/{tenant_id}/marketops/assets/risk-reward", func(w http.ResponseWriter, r *http.Request) {
 		reader, ok := any(repo).(marketOpsAssetAlgorithmObservationReader)
 		if !ok {
 			writeError(w, http.StatusNotImplemented, "risk_reward_unavailable", "risk/reward summaries are unavailable")
 			return
 		}
-		tenant := strings.TrimSpace(r.PathValue("tenant_id"))
-		if tenant == "" {
-			writeError(w, http.StatusBadRequest, "missing_path", "tenant_id is required")
+		tenant, ok := requireRequestTenant(w, r, r.PathValue("tenant_id"))
+		if !ok {
+			return
+		}
+		watchlistContext, ok := requireSubscriberWatchlistContext(w, r, cfg, tenant)
+		if !ok {
 			return
 		}
 		universeGroup := strings.TrimSpace(r.URL.Query().Get("universe_group"))
 		if universeGroup == "" {
 			universeGroup = "top50_megacap"
 		}
-		assets, err := reader.ListMarketOpsAssets(r.Context(), tenant, universeGroup, true, 500)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "query_failed", "failed to list marketops assets")
-			return
-		}
-		activeSymbols := make(map[string]struct{}, len(assets))
-		for _, asset := range assets {
-			if asset.IsActive {
-				activeSymbols[strings.ToUpper(asset.Ticker)] = struct{}{}
+		activeSymbols := map[string]struct{}{}
+		if subscriberWatchlistContextEnabled(cfg, tenant) {
+			for ticker := range watchlistContext.Tickers {
+				activeSymbols[ticker] = struct{}{}
+			}
+		} else {
+			assets, err := reader.ListMarketOpsAssets(r.Context(), tenant, universeGroup, true, 500)
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, "query_failed", "failed to list marketops assets")
+				return
+			}
+			for _, asset := range assets {
+				if asset.IsActive {
+					activeSymbols[strings.ToUpper(asset.Ticker)] = struct{}{}
+				}
 			}
 		}
 		// Risk/Reward evolution requires at least two persisted sessions per asset.
@@ -71,7 +167,7 @@ func registerMarketOpsAssetAlgorithmObservationRoutes(mux *http.ServeMux, repo s
 				limit = 1000
 			}
 			items, err := snapshots.ListMarketOpsRiskRewardSnapshots(r.Context(), storage.MarketOpsRiskRewardSnapshotFilter{
-				TenantID: tenant, Symbols: mapKeys(activeSymbols), SessionStart: time.Now().UTC().AddDate(0, 0, -21), EligibleOnly: true, Limit: limit,
+				TenantID: tenant, Symbols: mapKeys(activeSymbols), SessionStart: time.Now().UTC().AddDate(0, 0, -21), EligibleOnly: false, Limit: limit,
 			})
 			if err != nil {
 				writeError(w, http.StatusInternalServerError, "query_failed", "failed to list risk/reward snapshots")
@@ -93,10 +189,24 @@ func registerMarketOpsAssetAlgorithmObservationRoutes(mux *http.ServeMux, repo s
 			writeError(w, http.StatusNotImplemented, "algorithm_observations_unavailable", "asset algorithm observations are unavailable")
 			return
 		}
-		tenant, symbol := strings.TrimSpace(r.PathValue("tenant_id")), strings.ToUpper(strings.TrimSpace(r.PathValue("symbol")))
-		if tenant == "" || symbol == "" {
-			writeError(w, http.StatusBadRequest, "missing_path", "tenant_id and symbol are required")
+		tenant, ok := requireRequestTenant(w, r, r.PathValue("tenant_id"))
+		if !ok {
 			return
+		}
+		symbol := strings.ToUpper(strings.TrimSpace(r.PathValue("symbol")))
+		if symbol == "" {
+			writeError(w, http.StatusBadRequest, "missing_path", "symbol is required")
+			return
+		}
+		watchlistContext, ok := requireSubscriberWatchlistContext(w, r, cfg, tenant)
+		if !ok {
+			return
+		}
+		if subscriberWatchlistContextEnabled(cfg, tenant) {
+			if _, allowed := watchlistContext.Tickers[symbol]; !allowed {
+				writeError(w, http.StatusNotFound, "marketops_asset_not_found", "MarketOps asset was not found in the selected watchlist")
+				return
+			}
 		}
 		results, err := reader.ListAlgorithmResults(r.Context(), storage.AlgorithmResultFilter{TenantID: tenant, Limit: 2000})
 		if err != nil {
@@ -105,13 +215,66 @@ func registerMarketOpsAssetAlgorithmObservationRoutes(mux *http.ServeMux, repo s
 		}
 		eod, other := curateAssetAlgorithmObservations(results, symbol)
 		riskReward := curateRiskRewardObservations(results, symbol)
+		var currentEOD any
+		revisionReview := map[string]any{"available": false, "usage_context": "revision_review", "initial_observation_role": "initial_tenant_local_capture", "revised_observation_role": "global_reobservation", "deltas": []map[string]any{}}
+		if currentReader, ok := any(repo).(storage.SubscriberCurrentEODContextRepository); ok {
+			current, currentErr := currentReader.GetSubscriberCurrentEODContext(r.Context(), tenant, symbol)
+			if currentErr != nil && !errors.Is(currentErr, storage.ErrNotFound) {
+				writeError(w, http.StatusInternalServerError, "query_failed", "failed to load current EOD context")
+				return
+			}
+			if currentErr == nil {
+				currentEOD = currentEODContextResponse(current)
+			}
+		}
+		if reviewReader, ok := any(repo).(storage.SubscriberEODRevisionReviewRepository); ok {
+			deltas, reviewErr := reviewReader.ListSubscriberEODRevisionDeltas(r.Context(), tenant, symbol, 24)
+			if reviewErr != nil {
+				writeError(w, http.StatusInternalServerError, "query_failed", "failed to load EOD revision review")
+				return
+			}
+			revisionReview = revisionReviewResponse(deltas)
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"symbol":        symbol,
-			"eod_zscores":   eod,
-			"other_outputs": algorithmResultResponses(other),
-			"risk_reward":   riskReward,
+			"symbol":              symbol,
+			"eod_zscores":         eod,
+			"other_outputs":       algorithmResultResponses(other),
+			"risk_reward":         riskReward,
+			"current_eod_context": currentEOD,
+			"eod_revision_review": revisionReview,
 		})
 	})
+}
+
+func revisionReviewResponse(records []storage.SubscriberEODRevisionDeltaRecord) map[string]any {
+	deltas := make([]map[string]any, 0, len(records))
+	reviewRequired := 0
+	for _, record := range records {
+		if record.Materiality == "review_required" {
+			reviewRequired++
+		}
+		deltas = append(deltas, map[string]any{
+			"session_date": record.SessionDate.UTC().Format("2006-01-02"), "field_name": record.FieldName,
+			"initial_value": record.InitialValue, "revised_value": record.RevisedValue, "delta_class": record.DeltaClass, "materiality": record.Materiality,
+			"initial_observed_at": record.InitialObservedAt.UTC().Format(time.RFC3339), "revised_observed_at": record.RevisedObservedAt.UTC().Format(time.RFC3339),
+			"initial_source_event_id": record.InitialSourceEventID, "revised_source_event_id": record.RevisedSourceEventID,
+			"initial_source_run_id": record.InitialSourceRunID, "revised_source_run_id": record.RevisedSourceRunID,
+			"initial_payload_fingerprint": record.InitialPayloadFingerprint, "revised_payload_fingerprint": record.RevisedPayloadFingerprint,
+			"initial_algorithm_version": record.InitialAlgorithmVersion, "revised_algorithm_version": record.RevisedAlgorithmVersion,
+		})
+	}
+	return map[string]any{"available": len(deltas) > 0, "usage_context": "revision_review", "initial_observation_role": "initial_tenant_local_capture", "revised_observation_role": "global_reobservation", "review_required_count": reviewRequired, "deltas": deltas}
+}
+
+func currentEODContextResponse(record storage.SubscriberCurrentEODContextRecord) map[string]any {
+	return map[string]any{
+		"symbol": record.Symbol, "session_date": record.SessionDate.UTC().Format("2006-01-02"),
+		"open": record.Open, "high": record.High, "low": record.Low, "close": record.Close, "volume": record.Volume, "vwap": record.VWAP,
+		"provider": record.Provider, "usage_context": "current_market_context", "selected_observation_role": record.SelectedObservationRole,
+		"policy_version": record.SelectionPolicyVersion, "payload_fingerprint": record.PayloadFingerprint,
+		"source_event_id": record.SourceEventID, "source_run_id": record.SourceRunID, "algorithm_version": record.AlgorithmVersion,
+		"quality_state": record.QualityState, "as_of_time": record.AsOfTime.UTC().Format(time.RFC3339),
+	}
 }
 
 func curateAssetAlgorithmObservations(results []storage.AlgorithmResultRecord, symbol string) ([]marketOpsEODZScoreDTO, []storage.AlgorithmResultRecord) {
@@ -370,7 +533,7 @@ func curateRiskRewardSnapshotSummaries(snapshots []storage.MarketOpsRiskRewardSn
 	bySymbol := map[string]map[string]storage.MarketOpsRiskRewardSnapshotRecord{}
 	for _, snapshot := range snapshots {
 		symbol := strings.ToUpper(strings.TrimSpace(snapshot.Symbol))
-		if _, active := activeSymbols[symbol]; !active || snapshot.SessionDate.IsZero() || !snapshot.Eligible {
+		if _, active := activeSymbols[symbol]; !active || snapshot.SessionDate.IsZero() {
 			continue
 		}
 		tradeDate := snapshot.SessionDate.UTC().Format("2006-01-02")
@@ -389,7 +552,7 @@ func curateRiskRewardSnapshotSummaries(snapshots []storage.MarketOpsRiskRewardSn
 		}
 		sort.Sort(sort.Reverse(sort.StringSlice(dates)))
 		latest := byDate[dates[0]]
-		item := map[string]any{"ticker": symbol, "trade_date": dates[0], "direction": latest.TechnicalDirection, "score": latest.TechnicalScore, "confidence": latest.Confidence, "risk_level": latest.RiskLevel, "research_only": true}
+		item := map[string]any{"ticker": symbol, "trade_date": dates[0], "direction": latest.TechnicalDirection, "score": latest.TechnicalScore, "confidence": latest.Confidence, "risk_level": latest.RiskLevel, "eligible": latest.Eligible, "usable_input_count": latest.UsableInputCount, "required_input_count": latest.RequiredInputCount, "research_only": true}
 		if len(dates) > 1 {
 			previous := byDate[dates[1]]
 			item["previous_trade_date"] = dates[1]
